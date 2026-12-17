@@ -1,0 +1,20 @@
+{
+  "name": "nudge",
+  "interface": {
+    "displayName": "nudge"
+  },
+  "plugins": [
+    {
+      "name": "nudge",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

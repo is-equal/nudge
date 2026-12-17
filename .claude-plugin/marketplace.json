@@ -1,0 +1,14 @@
+{
+  "name": "nudge",
+  "owner": {
+    "name": "is-equal"
+  },
+  "description": "The nudge kit for AI coding agents.",
+  "plugins": [
+    {
+      "name": "nudge",
+      "source": "./",
+      "description": "Plain rules, skills and an AGENTS.md template for AI coding agents."
+    }
+  ]
+}
