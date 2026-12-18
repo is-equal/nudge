@@ -1,0 +1,147 @@
+package gitops
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/is-equal/nudge/mcp/internal/contract"
+)
+
+type createBranchIn struct {
+	target
+	Name       string `json:"name" jsonschema:"new branch name"`
+	StartPoint string `json:"start_point,omitempty" jsonschema:"commit, branch or tag to start from; default HEAD"`
+	Switch     bool   `json:"switch,omitempty" jsonschema:"also switch to the new branch; default false"`
+}
+
+func (s *service) createBranch(ctx context.Context, _ *contract.Call, r *repo, in createBranchIn) contract.Result {
+	if e := r.checkBranch(ctx, in.Name); e != nil {
+		return contract.Fail("Invalid branch name", e)
+	}
+	start := firstNonEmpty(in.StartPoint, "HEAD")
+	sha, err := r.commitOf(ctx, start)
+	if err != nil {
+		return contract.Fail("Invalid start point", err)
+	}
+	res := contract.Result{Resources: []string{r.display(), "refs/heads/" + in.Name}}
+	if _, err := r.run(ctx, spec{args: []string{"branch", "--end-of-options", in.Name, sha}}); err != nil {
+		res.Summary, res.Errors = "Could not create the branch", []*contract.Error{err}
+		return res
+	}
+	if in.Switch {
+		if _, err := r.run(ctx, spec{args: []string{"switch", "--end-of-options", in.Name}}); err != nil {
+			res.Summary, res.Errors = "The branch was created but switching failed", []*contract.Error{err}
+			return res
+		}
+	}
+	res.Summary = fmt.Sprintf("Created branch %s at %s", in.Name, shortSHA(sha))
+	res.Data = map[string]any{"name": in.Name, "sha": sha, "switched": in.Switch}
+	return res
+}
+
+type switchBranchIn struct {
+	target
+	Name   string `json:"name" jsonschema:"branch to switch to, or with detach a commit, tag or branch to check out"`
+	Detach bool   `json:"detach,omitempty" jsonschema:"check the revision out as a detached HEAD; default false"`
+}
+
+func (s *service) switchBranch(ctx context.Context, _ *contract.Call, r *repo, in switchBranchIn) contract.Result {
+	args := []string{"switch"}
+	if in.Detach {
+		sha, err := r.commitOf(ctx, in.Name)
+		if err != nil {
+			return contract.Fail("Invalid revision", err)
+		}
+		args = append(args, "--detach", sha)
+	} else {
+		if e := r.checkBranch(ctx, in.Name); e != nil {
+			return contract.Fail("Invalid branch name", e)
+		}
+		args = append(args, "--end-of-options", in.Name)
+	}
+	res := contract.Result{Resources: []string{r.display(), in.Name}}
+	before := r.head(ctx)
+	if _, err := r.run(ctx, spec{args: args}); err != nil {
+		res.Summary, res.Errors = "Could not switch", []*contract.Error{err}
+		return res
+	}
+	res.Summary = "Switched to " + in.Name
+	res.Data = map[string]any{"branch": r.currentBranch(ctx), "head": r.head(ctx), "previous_head": before}
+	return res
+}
+
+type renameBranchIn struct {
+	target
+	OldName string `json:"old_name" jsonschema:"current branch name"`
+	NewName string `json:"new_name" jsonschema:"new branch name; it must not exist"`
+}
+
+func (s *service) renameBranch(ctx context.Context, _ *contract.Call, r *repo, in renameBranchIn) contract.Result {
+	for _, name := range []string{in.OldName, in.NewName} {
+		if e := r.checkBranch(ctx, name); e != nil {
+			return contract.Fail("Invalid branch name", e)
+		}
+	}
+	res := contract.Result{Resources: []string{r.display(), "refs/heads/" + in.OldName, "refs/heads/" + in.NewName}}
+	if _, err := r.run(ctx, spec{args: []string{"branch", "-m", "--end-of-options", in.OldName, in.NewName}}); err != nil {
+		res.Summary, res.Errors = "Could not rename the branch", []*contract.Error{err}
+		return res
+	}
+	res.Summary = fmt.Sprintf("Renamed %s to %s", in.OldName, in.NewName)
+	res.Data = map[string]any{"old_name": in.OldName, "new_name": in.NewName}
+	return res
+}
+
+type deleteBranchIn struct {
+	target
+	Name  string `json:"name" jsonschema:"branch to delete"`
+	Force bool   `json:"force,omitempty" jsonschema:"delete even if the branch is not merged; needs the server flag --allow-destructive"`
+}
+
+func (s *service) deleteBranch(ctx context.Context, _ *contract.Call, r *repo, in deleteBranchIn) contract.Result {
+	if e := r.checkBranch(ctx, in.Name); e != nil {
+		return contract.Fail("Invalid branch name", e)
+	}
+	if in.Force {
+		if e := s.srv.RequireDestructive("deleting an unmerged branch"); e != nil {
+			return contract.Fail("Deletion refused", e)
+		}
+	}
+	if r.currentBranch(ctx) == in.Name {
+		return contract.Fail("Deletion refused", contract.Errorf(contract.InvalidState, "%s is the current branch; switch to another branch first", in.Name))
+	}
+	tip, err := r.commitOf(ctx, "refs/heads/"+in.Name)
+	if err != nil {
+		return contract.Fail("Branch not found", contract.Errorf(contract.ResourceNotFound, "branch %q does not exist", in.Name).On(in.Name))
+	}
+	flag := map[bool]string{true: "-D", false: "-d"}[in.Force]
+	res := contract.Result{Resources: []string{r.display(), "refs/heads/" + in.Name}}
+	if _, err := r.run(ctx, spec{args: []string{"branch", flag, "--end-of-options", in.Name}}); err != nil {
+		res.Summary, res.Errors = "Could not delete the branch", []*contract.Error{err}
+		if strings.Contains(err.Message, "not fully merged") {
+			res.Errors = []*contract.Error{contract.Errorf(contract.InvalidState, "branch %s is not fully merged; merge it, or delete with force if the server allows it", in.Name)}
+		}
+		return res
+	}
+	res.Summary = fmt.Sprintf("Deleted branch %s (was %s)", in.Name, shortSHA(tip))
+	res.Data = map[string]any{"name": in.Name, "tip": tip, "restore": fmt.Sprintf("git branch %s %s", in.Name, tip)}
+	return res
+}
+
+func (s *service) registerBranchWriteTools() {
+	addTool(s, contract.Tool{Name: "git_create_branch", Title: "Create branch", Effect: contract.Additive,
+		Description: "Creates a branch at a start point (default HEAD) and optionally switches to it. Fails if the name exists."},
+		s.createBranch)
+	addTool(s, contract.Tool{Name: "git_switch_branch", Title: "Switch branch", Effect: contract.Additive,
+		Description: "Switches to an existing branch, or with detach checks a revision out as a detached HEAD. It never discards changes: if local changes are in the way, " +
+			"it fails with INVALID_STATE; commit or stash them first."},
+		s.switchBranch)
+	addTool(s, contract.Tool{Name: "git_rename_branch", Title: "Rename branch", Effect: contract.Additive,
+		Description: "Renames a local branch. Fails if the new name exists. It does not change remotes."},
+		s.renameBranch)
+	addTool(s, contract.Tool{Name: "git_delete_branch", Title: "Delete branch", Effect: contract.Destructive,
+		Description: "Deletes a local branch that is fully merged. The current branch cannot be deleted. With force it also deletes an unmerged branch, which needs the server flag --allow-destructive. " +
+			"Returns the tip sha and the command that restores the branch."},
+		s.deleteBranch)
+}
