@@ -19,7 +19,6 @@ filesystem-mcp --root /path/to/project
 | `filesystem_preview_changes` | read | Shows what a list of changes would do and returns a `state_token`. |
 | `filesystem_list_backups` | read | Lists the saved backups, newest first. |
 | `filesystem_apply_changes` | destructive | Writes, edits, patches, creates directories, moves, copies and deletes. |
-| `filesystem_create_backup` | additive | Saves a copy of files or directories. |
 | `filesystem_restore_backup` | destructive | Puts files back as a backup saved them. |
 
 With `--profile read` the server offers only the seven read tools.
@@ -84,7 +83,7 @@ A change that is already in the file is `unchanged`, with a `note`, and not `CON
   the file still has exactly the hash that change produced. After each successful apply the server
   records, in the project state, the key of the change (the file, the `expected_sha256` given and
   the change itself) and the hash after it. The records are pruned with the backups, by
-  `--backup-max-age` and a count. The server never guesses from the text, so a change of another
+  `--backup-max-age` (24 hours by default) and a count. The server never guesses from the text, so a change of another
   writer is never taken for the agent's own: that edit fails with `CONTENT_MISMATCH`.
 
 A retry after a lost response is so safe.
@@ -105,10 +104,28 @@ Each change is an object with `op` and `path`:
 `independent`, every change runs and has its own result.
 
 Before the first change, `filesystem_apply_changes` saves a backup of every path it may touch and
-returns `backup_id`. `filesystem_restore_backup` with that id undoes the call. The server keeps the
-newest backups, 50 by default, in the state folder, which is outside every root. A backup beyond
-the newest 50 is removed only when it is also older than `--backup-max-age`, 7 days by default, so
-a burst of calls does not remove a recent backup.
+returns `backup_id`. `filesystem_restore_backup` with that id undoes the call. The backups live in
+the state folder, which is outside every root.
+
+**Retention.** A backup is removed when any one of these holds:
+
+- it is older than `--backup-max-age` (24 hours by default);
+- it is beyond the `--backup-keep` newest backups of the project (20 by default);
+- the backups of the project total more than `--backup-max-bytes` (100 MiB by default); the oldest
+  go first until the total is under the cap.
+
+The backup of the call in progress is never removed, even when it alone is over the size cap. The
+rules run when a backup is saved. The records that make a repeated edit or patch `unchanged` follow
+the same age rule.
+
+A call whose `all_or_nothing` rollback succeeded left the project as it was, so it removes its own
+backup at once and returns no `backup_id`. Every other call keeps its backup, even when all its
+changes failed, because a failed change (a recursive delete, a copy) can have changed part of the
+project before it failed. Retention cleans those up. A failed rollback keeps the backup too.
+
+Backups are short-lived on purpose. Git covers the older history. The backup covers what git does
+not: untracked and ignored files, and the states between two commits, for a day. There is no tool
+to make a backup by hand; every apply makes its own.
 
 ### Several projects and several processes
 
@@ -117,7 +134,7 @@ the sorted real paths of the roots. Two projects never share backups, `filesyste
 lists only the backups of its own project, and the pruning of one project never touches another.
 Two servers on the same roots and the same `--state-dir` share the state.
 
-`filesystem_apply_changes`, `filesystem_restore_backup` and `filesystem_create_backup` hold OS locks
+`filesystem_apply_changes`, and `filesystem_restore_backup` hold OS locks
 for the whole call: the check of the hashes, the backup, the writes and the pruning. The locks are
 hierarchical reader-writer locks on folders, so they depend on the paths only, never on `--state-dir`
 or on the roots, and two servers with nested roots exclude each other:
@@ -170,16 +187,17 @@ The shared flags are in [contract.md](contract.md). filesystem-mcp adds:
 | `--max-file-bytes` | 2 MiB | Largest file the tools read whole or write. |
 | `--max-batch` | 100 | Most items in one call. |
 | `--max-results` | 1000 | Most search results in one call. |
-| `--backup-keep` | 50 | Number of newest backups to keep for each project. |
-| `--backup-max-age` | `168h` | A backup younger than this is kept even beyond `--backup-keep`. |
+| `--backup-keep` | 20 | Number of newest backups to keep for each project. |
+| `--backup-max-age` | `24h` | A backup older than this is removed, and so is an applied record. |
+| `--backup-max-bytes` | 100 MiB | The oldest backups are removed while the project's backups total more than this. |
 
 Three actions need `--allow-destructive`: deleting a directory with its content, replacing a
 non-empty directory, and a restore that would delete a directory with content that the backup did
 not hold (a path the backup records as absent, or an extra entry of a restored directory). Without
 the flag they fail with `AUTHORIZATION_REQUIRED`. The restore needs no flag for the undo of an
 `filesystem_apply_changes` call (the whole backup, not some of its paths) when nothing changed in those directories since the call, because
-the backup of an apply records their state when the call ends. A backup from
-`filesystem_create_backup` has no such record. Every other
+the backup of an apply records their state when the call ends. A backup
+that no apply made has no such record. Every other
 approval is the agent tool's own: its allow, ask and deny rules, which read the tool annotations.
 
 ## Security
@@ -198,7 +216,7 @@ approval is the agent tool's own: its allow, ask and deny rules, which read the 
   short names and `.git::$INDEX_ALLOCATION`. A hook written there would run code on the next git
   command. Use git-mcp for git.
 - **Reading `.git`.** `filesystem_read_files`, `filesystem_list_directory`,
-  `filesystem_get_metadata`, `filesystem_search`, `filesystem_diff` and `filesystem_create_backup`
+  `filesystem_get_metadata`, `filesystem_search` and `filesystem_diff`
   refuse any path with a `.git` component, with `PATH_NOT_ALLOWED` and a message that points to
   git-mcp, because `.git/config` can hold tokens. A listing, a search and a directory diff always
   skip `.git`; an `exclude_dirs` that leaves it out does not let them in.

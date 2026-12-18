@@ -20,8 +20,8 @@ func TestServerAnswersTheHandshakeAndAToolCallAndKeepsStdoutForTheProtocol(t *te
 	var list struct {
 		Tools []struct{ Name string } `json:"tools"`
 	}
-	if err := json.Unmarshal(p.Request("tools/list", map[string]any{}), &list); err != nil || len(list.Tools) != 10 {
-		t.Fatalf("want 10 tools: %v %+v", err, list)
+	if err := json.Unmarshal(p.Request("tools/list", map[string]any{}), &list); err != nil || len(list.Tools) != 9 {
+		t.Fatalf("want 9 tools: %v %+v", err, list)
 	}
 	raw := p.Request("tools/call", map[string]any{"name": "filesystem_list_directory", "arguments": map[string]any{}})
 	var call struct {

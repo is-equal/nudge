@@ -73,13 +73,7 @@ func TestAGitChangeInABatchStopsTheWholeBatchBeforeAnyWrite(t *testing.T) {
 func TestRestoreIntoDotGitIsRefusedEvenForABackupOfTheDirectoryAbove(t *testing.T) {
 	t.Parallel()
 	e := gitEnv(t)
-	cb := e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"."}})
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, cb).ID
-	if !cb.Success {
-		t.Fatalf("backup of the directory above .git must work: %+v", cb.Errors)
-	}
+	id := e.backup(".") // a backup of the directory above .git works
 	e.put(".git/config", "changed outside\n")
 	r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": id})
 	if r.Success || !r.HasError(contract.PathNotAllowed) || e.get(".git/config") != "changed outside\n" {
@@ -188,9 +182,7 @@ func TestRestoreRefusesAnEntryThatGoesThroughASymlink(t *testing.T) {
 	t.Parallel()
 	e := bareEnv(t)
 	e.put("note.txt", "N")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"note.txt"}})).ID
+	id := e.backup("note.txt")
 	manifest := filepath.Join(e.backupDir(), id, "manifest.json")
 	body, _ := os.ReadFile(manifest)
 	os.WriteFile(manifest, []byte(strings.Replace(string(body), `"rel": "note.txt"`, `"rel": "hooks-link/pre-commit"`, 1)), 0o600)
@@ -206,9 +198,7 @@ func TestReadsStillFollowLinksInsideTheRootAndSeeGitDirectories(t *testing.T) {
 	if d, ok := read(e, ch("path", "hooks-link/pre-commit"), ch("path", "bare.git/HEAD")); !ok || d.Files[0].Content != "#!/bin/sh\n" {
 		t.Fatalf("reads must work: %+v", d.Files)
 	}
-	if r := e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"bare.git"}}); !r.Success {
-		t.Fatalf("backup of a git directory must work: %+v", r.Errors)
-	}
+	e.backup("bare.git") // a backup of a git directory works
 }
 
 func TestCopyMergeNeverWritesThroughASymlinkInsideTheTarget(t *testing.T) {
@@ -235,9 +225,7 @@ func TestRestoreRefusesAFileBelowASymlinkThatTheSameManifestCreates(t *testing.T
 	e := bareEnv(t)
 	e.put("a.txt", "A")
 	e.put("b.txt", "B")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt", "b.txt"}})).ID
+	id := e.backup("a.txt", "b.txt")
 	manifest := filepath.Join(e.backupDir(), id, "manifest.json")
 	body, _ := os.ReadFile(manifest)
 	var m map[string]any

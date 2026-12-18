@@ -18,7 +18,6 @@ func TestReadingToolsRefuseAnyPathInsideDotGitAndPointToGitMCP(t *testing.T) {
 		"filesystem_get_metadata":   {"paths": []any{".GIT/config"}},
 		"filesystem_search":         {"mode": "text", "query": "token", "path": ".git"},
 		"filesystem_diff":           {"left": ".git/config", "right": "ok.txt"},
-		"filesystem_create_backup":  {"paths": []any{".git/config"}},
 	}
 	for tool, args := range calls {
 		r := e.c.Call(tool, args)

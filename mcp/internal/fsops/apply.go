@@ -143,6 +143,19 @@ func (a *application) run(ctx context.Context) contract.Result {
 	return res
 }
 
+// dropBackup removes the backup of this call and its id from the response. It is only for a call
+// whose rollback succeeded: a change that failed can still have changed the project part way (a
+// recursive delete or a copy), so no other failure proves that nothing changed.
+func (a *application) dropBackup(m manifest) {
+	if m.ID == "" {
+		return
+	}
+	if root, err := a.f.backups.open(false); err == nil {
+		_ = root.RemoveAll(m.ID)
+	}
+	a.data.BackupID = ""
+}
+
 func (a *application) backup() (manifest, *contract.Error) {
 	var targets []loc
 	for i, p := range a.plan {
@@ -192,5 +205,6 @@ func (a *application) rollback(m manifest, failedAt int) contract.Result {
 		return contract.Result{Summary: "Failed, and the rollback failed", Errors: a.errs}
 	}
 	a.data.RolledBack = true
+	a.dropBackup(m) // the project is as it was, so the backup holds nothing that is worth keeping
 	return contract.Result{Summary: fmt.Sprintf("Change %d failed; all earlier changes were rolled back", failedAt), Errors: a.errs}
 }

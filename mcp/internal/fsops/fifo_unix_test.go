@@ -20,7 +20,7 @@ func TestAFifoIsRefusedByEveryToolThatReadsFilesInsteadOfBlocking(t *testing.T) 
 	}
 	// Each tool either refuses the pipe with UNSUPPORTED_CONTENT or leaves it out of its answer.
 	want := map[string]contract.Code{"read": contract.UnsupportedContent, "diff": contract.UnsupportedContent,
-		"edit": contract.UnsupportedContent, "backup": contract.UnsupportedContent, "metadata": "", "search": ""}
+		"edit": contract.UnsupportedContent, "metadata": "", "search": ""}
 	calls := map[string]func() mcptest.Reply{
 		"read": func() mcptest.Reply {
 			return e.c.Call("filesystem_read_files", map[string]any{"items": []any{ch("path", "pipe")}})
@@ -37,9 +37,6 @@ func TestAFifoIsRefusedByEveryToolThatReadsFilesInsteadOfBlocking(t *testing.T) 
 		"edit": func() mcptest.Reply {
 			r, _ := e.apply(changes(ch("op", "edit", "path", "pipe", "edits", edits("a", "b"))))
 			return r
-		},
-		"backup": func() mcptest.Reply {
-			return e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"pipe"}})
 		},
 	}
 	for name, call := range calls {

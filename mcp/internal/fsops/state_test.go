@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/is-equal/nudge/mcp/internal/contract"
 	"github.com/is-equal/nudge/mcp/internal/fsops"
@@ -20,7 +19,7 @@ func TestAnotherProjectNeverPrunesOrListsMyBackups(t *testing.T) {
 	t.Parallel()
 	shared := t.TempDir()
 	share := withConfig(func(c *contract.Config) { c.StateDir = shared })
-	keep50 := withOptions(fsops.Options{BackupMaxAge: time.Nanosecond})
+	keep50 := withOptions(fsops.Options{BackupKeep: 50})
 	a, b := newEnv(t, share, keep50), newEnv(t, share, keep50)
 	a.put("f.txt", "A\n")
 	_, mine := a.apply(changes(ch("op", "write", "path", "f.txt", "content", "A2\n", "expected_sha256", sum("A\n"))))
@@ -45,21 +44,9 @@ func TestAnotherProjectNeverPrunesOrListsMyBackups(t *testing.T) {
 	}
 }
 
-func TestABurstOfCallsKeepsABackupYoungerThanTheMaxAge(t *testing.T) {
+func TestABackupBeyondTheKeepCountIsPrunedEvenWhenItIsYoung(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 3}))
-	_, first := e.apply(changes(ch("op", "mkdir", "path", "first")))
-	for i := 0; i < 10; i++ {
-		e.apply(changes(ch("op", "mkdir", "path", "d"+string(rune('a'+i)))))
-	}
-	if r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": first.BackupID}); !r.Success {
-		t.Fatalf("a backup younger than 7 days must survive a burst: %+v", r.Errors)
-	}
-}
-
-func TestABackupBeyondTheKeepCountAndOlderThanTheMaxAgeIsPruned(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2, BackupMaxAge: time.Nanosecond}))
+	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2}))
 	_, first := e.apply(changes(ch("op", "mkdir", "path", "first")))
 	for i := 0; i < 4; i++ {
 		e.apply(changes(ch("op", "mkdir", "path", "d"+string(rune('a'+i)))))

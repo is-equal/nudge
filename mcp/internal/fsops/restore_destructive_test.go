@@ -38,9 +38,7 @@ func moveIntoBackedUpAbsentPath(t *testing.T, e *env) string {
 	t.Helper()
 	e.put("src/a.txt", "A")
 	e.put("src/sub/b.txt", "B")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"trash"}})).ID
+	id := e.backup("trash")
 	if r, _ := e.apply(changes(ch("op", "move", "path", "src", "to", "trash"))); !r.Success {
 		t.Fatalf("the move needs no flag: %+v", r.Errors)
 	}
@@ -77,9 +75,7 @@ func TestRestoreThatTrimsATreeFromARestoredDirectoryNeedsTheFlagToo(t *testing.T
 	t.Parallel()
 	e := newEnv(t)
 	e.put("d/keep.txt", "k")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"d"}})).ID
+	id := e.backup("d")
 	e.put("d/extra/deep/f.txt", "f")
 	r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": id})
 	if r.Success || !r.HasError(contract.AuthorizationRequired) || e.get("d/extra/deep/f.txt") != "f" {
@@ -91,9 +87,7 @@ func TestRestoreOfFilesAndEmptyDirectoriesNeedsNoFlag(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt", "made.txt", "emptydir"}})).ID
+	id := e.backup("a.txt", "made.txt", "emptydir")
 	e.put("a.txt", "two")
 	e.put("made.txt", "m")
 	if err := os.Mkdir(filepath.Join(e.root, "emptydir"), 0o755); err != nil {

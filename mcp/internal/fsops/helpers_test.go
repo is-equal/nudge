@@ -23,6 +23,7 @@ type env struct {
 	outside string
 	state   string
 	c       *mcptest.Client
+	snap    func(label string, paths ...string) (string, error)
 }
 
 type setup struct {
@@ -55,9 +56,11 @@ func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fsops.Register(s, st.opts); err != nil {
+	snap, err := fsops.RegisterForTest(s, st.opts)
+	if err != nil {
 		t.Fatal(err)
 	}
+	e.snap = snap
 	e.c = mcptest.Connect(t, s)
 	return e
 }
@@ -201,4 +204,19 @@ func (e *env) backupDir() string {
 // projectStateDir is the state directory of this env's project, where the turnstile is.
 func (e *env) projectStateDir() string {
 	return filepath.Join(e.state, fsops.ProjectKey([]string{e.root}))
+}
+
+// backup saves the state of the paths as an apply would, and returns the backup id.
+func (e *env) backup(paths ...string) string {
+	e.t.Helper()
+	return e.backupLabeled("", paths...)
+}
+
+func (e *env) backupLabeled(label string, paths ...string) string {
+	e.t.Helper()
+	id, err := e.snap(label, paths...)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return id
 }

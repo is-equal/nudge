@@ -26,8 +26,9 @@ func main() {
 		fs.Int64Var(&opts.MaxFileBytes, "max-file-bytes", 2<<20, "largest file the tools read whole or write")
 		fs.IntVar(&opts.MaxBatch, "max-batch", 100, "most items in one call")
 		fs.IntVar(&opts.MaxResults, "max-results", 1000, "most search results in one call")
-		fs.IntVar(&opts.BackupKeep, "backup-keep", 50, "number of newest backups to keep per project")
-		fs.DurationVar(&opts.BackupMaxAge, "backup-max-age", 168*time.Hour, "keep a backup younger than this even beyond --backup-keep")
+		fs.IntVar(&opts.BackupKeep, "backup-keep", 20, "number of newest backups to keep per project")
+		fs.DurationVar(&opts.BackupMaxAge, "backup-max-age", 24*time.Hour, "remove a backup older than this")
+		fs.Int64Var(&opts.BackupMaxBytes, "backup-max-bytes", 100<<20, "remove the oldest backups while a project's backups total more than this")
 	})
 	if err != nil {
 		fail(err)

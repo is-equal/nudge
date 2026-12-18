@@ -48,7 +48,7 @@ type backupEntry struct {
 	Target  string `json:"target,omitempty"`
 	// Sealed is the state of a directory or an absent path right after the apply that made this
 	// backup. A restore that finds the same state deletes only what that call made, which is an
-	// undo and needs no permission. A backup from filesystem_create_backup has no seal.
+	// undo and needs no permission. A backup that was not made by an apply has no seal.
 	Sealed string `json:"sealed,omitempty"`
 }
 
@@ -227,14 +227,31 @@ func (f *server) topMissing(l loc) loc {
 	return top
 }
 
-// prune removes a backup only when it is beyond the newest --backup-keep and older than
-// --backup-max-age, so a burst of calls cannot remove a backup that is still recent. The id
-// starts with its UTC timestamp, which gives the age.
+// prune removes a backup when any one of three rules holds: it is beyond the newest --backup-keep,
+// it is older than --backup-max-age, or the backups of the project total more than
+// --backup-max-bytes, in which case the oldest go first. The backup of the call in progress, keep,
+// is never removed, even when it alone is over the size cap. The id starts with its UTC timestamp,
+// which gives the age.
 func (f *server) prune(root *os.Root, keep string) {
-	ids := f.backupIDs(root)
-	for i := f.opts.BackupKeep; i < len(ids); i++ {
-		if ids[i] != keep && time.Since(backupTime(ids[i])) > f.opts.BackupMaxAge {
-			_ = root.RemoveAll(ids[i])
+	var left []string // newest first
+	for i, id := range f.backupIDs(root) {
+		if id != keep && (i >= f.opts.BackupKeep || time.Since(backupTime(id)) > f.opts.BackupMaxAge) {
+			_ = root.RemoveAll(id)
+			continue
+		}
+		left = append(left, id)
+	}
+	sizes := make([]int64, len(left))
+	var total int64
+	for i, id := range left {
+		m, _ := f.loadManifest(root, id)
+		sizes[i] = m.Bytes
+		total += m.Bytes
+	}
+	for i := len(left) - 1; i >= 0 && total > f.opts.BackupMaxBytes; i-- {
+		if left[i] != keep {
+			_ = root.RemoveAll(left[i])
+			total -= sizes[i]
 		}
 	}
 }

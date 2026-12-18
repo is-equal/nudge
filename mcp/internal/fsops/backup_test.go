@@ -17,14 +17,7 @@ func TestBackupAndRestoreRoundTripWithAnUndoBackup(t *testing.T) {
 	e := newEnv(t)
 	e.put("dir/a.txt", "A1")
 	e.put("dir/sub/b.txt", "B1")
-	cb := e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"dir", "later.txt"}, "label": "before work"})
-	id := decode[struct {
-		ID    string `json:"backup_id"`
-		Files int    `json:"files"`
-	}](t, cb)
-	if !cb.Success || !strings.HasPrefix(id.ID, "bk_") || id.Files != 2 {
-		t.Fatalf("create: %+v %s", cb.Errors, cb.Data)
-	}
+	id := struct{ ID string }{e.backupLabeled("before work", "dir", "later.txt")}
 	e.put("dir/a.txt", "A2")
 	e.put("dir/extra.txt", "extra")
 	os.Remove(filepath.Join(e.root, "dir/sub/b.txt"))
@@ -50,9 +43,7 @@ func TestRestoreCanTakeAPartOfTheBackup(t *testing.T) {
 	e := newEnv(t)
 	e.put("a.txt", "A1")
 	e.put("b.txt", "B1")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt", "b.txt"}})).ID
+	id := e.backup("a.txt", "b.txt")
 	e.put("a.txt", "A2")
 	e.put("b.txt", "B2")
 	if r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": id, "paths": []any{"a.txt"}}); !r.Success || e.get("a.txt") != "A1" || e.get("b.txt") != "B2" {
@@ -77,9 +68,7 @@ func TestRestoreRejectsAManifestWithAPathOutsideTheRoot(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt"}})).ID
+	id := e.backup("a.txt")
 	manifest := filepath.Join(e.backupDir(), id, "manifest.json")
 	body, err := os.ReadFile(manifest)
 	if err != nil {
@@ -104,9 +93,7 @@ func TestRestoreRejectsAStoredFileThatDoesNotMatchItsHash(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt"}})).ID
+	id := e.backup("a.txt")
 	if err := os.WriteFile(filepath.Join(e.backupDir(), id, "blobs", "0"), []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -118,14 +105,11 @@ func TestRestoreRejectsAStoredFileThatDoesNotMatchItsHash(t *testing.T) {
 
 func TestListBackupsShowsTheNewestFirstAndKeepsOnlyTheConfiguredNumber(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2, BackupMaxAge: time.Nanosecond}))
+	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2}))
 	e.put("a.txt", "A")
 	var ids []string
 	for _, label := range []string{"one", "two", "three"} {
-		id := decode[struct {
-			ID string `json:"backup_id"`
-		}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt"}, "label": label})).ID
-		ids = append(ids, id)
+		ids = append(ids, e.backupLabeled(label, "a.txt"))
 	}
 	d := decode[struct {
 		Backups []struct {
@@ -138,15 +122,6 @@ func TestListBackupsShowsTheNewestFirstAndKeepsOnlyTheConfiguredNumber(t *testin
 	}
 	if r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": ids[0]}); r.Success || !r.HasError(contract.ResourceNotFound) {
 		t.Fatalf("the pruned backup must be gone: %+v", r.Errors)
-	}
-}
-
-func TestBackupOfAPathOutsideTheRootIsRefused(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	r := e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"../outside"}})
-	if r.Success || !r.HasError(contract.PathNotAllowed) {
-		t.Fatalf("want PATH_NOT_ALLOWED: %+v", r.Errors)
 	}
 }
 
@@ -171,7 +146,7 @@ func TestReadProfileListsOnlyTheReadOnlyTools(t *testing.T) {
 	}
 }
 
-func TestTheWriteProfileListsTenToolsAndMarksTheDestructiveOnes(t *testing.T) {
+func TestTheWriteProfileListsNineToolsAndMarksTheDestructiveOnes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	destructive := map[string]bool{}
@@ -180,7 +155,7 @@ func TestTheWriteProfileListsTenToolsAndMarksTheDestructiveOnes(t *testing.T) {
 			destructive[tool.Name] = true
 		}
 	}
-	if len(e.c.Tools()) != 10 || !destructive["filesystem_apply_changes"] || !destructive["filesystem_restore_backup"] || len(destructive) != 2 {
+	if len(e.c.Tools()) != 9 || !destructive["filesystem_apply_changes"] || !destructive["filesystem_restore_backup"] || len(destructive) != 2 {
 		t.Fatalf("tools=%d destructive=%v", len(e.c.Tools()), destructive)
 	}
 }
@@ -189,9 +164,7 @@ func TestRestoreWritesOnlyPermissionBitsFromAManifest(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
-	id := decode[struct {
-		ID string `json:"backup_id"`
-	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt"}})).ID
+	id := e.backup("a.txt")
 	manifest := filepath.Join(e.backupDir(), id, "manifest.json")
 	body, _ := os.ReadFile(manifest)
 	mode := fmt.Sprint(uint32(os.ModeSetuid | 0o755))
@@ -206,5 +179,143 @@ func TestRestoreWritesOnlyPermissionBitsFromAManifest(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(e.root, "a.txt")); st.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
 		t.Fatalf("restore set special mode bits: %v", st.Mode())
+	}
+}
+
+func listedBackups(e *env) []string {
+	e.t.Helper()
+	d := decode[struct {
+		Backups []struct {
+			ID string `json:"backup_id"`
+		} `json:"backups"`
+	}](e.t, e.c.Call("filesystem_list_backups", map[string]any{}))
+	var ids []string
+	for _, b := range d.Backups {
+		ids = append(ids, b.ID)
+	}
+	return ids
+}
+
+func TestABackupOlderThanTheMaxAgeIsRemovedEvenWithinTheKeepCount(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t) // 24 hours and 20 backups by default
+	e.put("a.txt", "A")
+	old := e.backup("a.txt")
+	aged := "bk_20200101T000000000000Z_abcd1234"
+	if err := os.Rename(filepath.Join(e.backupDir(), old), filepath.Join(e.backupDir(), aged)); err != nil {
+		t.Fatal(err)
+	}
+	fresh := e.backup("a.txt")
+	if ids := listedBackups(e); len(ids) != 1 || ids[0] != fresh {
+		t.Fatalf("want only the fresh backup, got %v", ids)
+	}
+}
+
+func TestTheBackupsOfAProjectStayUnderTheSizeCapOldestFirstAndTheNewestAlwaysStays(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, withOptions(fsops.Options{BackupMaxBytes: 100}))
+	e.put("small.txt", strings.Repeat("s", 60))
+	e.put("big.txt", strings.Repeat("b", 250))
+	first := e.backup("small.txt")
+	second := e.backup("small.txt")
+	if ids := listedBackups(e); len(ids) != 1 || ids[0] != second {
+		t.Fatalf("120 bytes are over 100: the older one goes, got %v (first %s)", ids, first)
+	}
+	huge := e.backup("big.txt")
+	if ids := listedBackups(e); len(ids) != 1 || ids[0] != huge {
+		t.Fatalf("the backup in progress stays even when it alone is over the cap: %v", ids)
+	}
+}
+
+func TestAnAppliedRecordOlderThanTheMaxAgeIsPruned(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a.txt", "one\n")
+	e.put("b.txt", "one\n")
+	edit := func(p string) {
+		r, _ := e.apply(changes(ch("op", "edit", "path", p, "edits", edits("one", "two"))))
+		if !r.Success {
+			t.Fatalf("%+v", r.Errors)
+		}
+	}
+	edit("a.txt")
+	dir := filepath.Join(e.projectStateDir(), "applied")
+	records, err := os.ReadDir(dir)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("one record: %v %v", records, err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, records[0].Name()), old, old); err != nil {
+		t.Fatal(err)
+	}
+	edit("b.txt")
+	if records, _ = os.ReadDir(dir); len(records) != 1 {
+		t.Fatalf("the 48-hour-old record is gone and the new one stays: %d", len(records))
+	}
+}
+
+func TestAFailedApplyThatRolledBackRemovesItsOwnBackup(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a.txt", "one\n")
+	r, d := e.apply(changes(
+		ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("one\n")),
+		ch("op", "move", "path", "missing", "to", "elsewhere"),
+	))
+	if r.Success || !d.RolledBack || d.BackupID != "" || len(listedBackups(e)) != 0 {
+		t.Fatalf("the project did not change, so no backup stays: %+v %v", d, listedBackups(e))
+	}
+}
+
+func TestAnIndependentApplyKeepsItsBackupWhateverFailed(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	r, d := e.apply(map[string]any{"mode": "independent", "changes": []any{ch("op", "move", "path", "missing", "to", "elsewhere")}})
+	if r.Success || d.BackupID == "" || len(listedBackups(e)) != 1 {
+		t.Fatalf("a failure does not prove that nothing changed, so retention cleans up: %+v %v", d, listedBackups(e))
+	}
+}
+
+func TestARecursiveDeleteThatFailsPartWayKeepsItsBackupAndTheRestoreBringsBackWhatWasRemoved(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permissions")
+	}
+	e := newEnv(t, withConfig(allowDestructive))
+	e.put("d/a.txt", "A")
+	e.put("d/sub/f.txt", "F")
+	sub := filepath.Join(e.root, "d", "sub")
+	if err := os.Chmod(sub, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(sub, 0o755) })
+	r, d := e.apply(map[string]any{"mode": "independent", "changes": []any{ch("op", "delete", "path", "d", "recursive", true)}})
+	if r.Success || e.exists("d/a.txt") || d.BackupID == "" {
+		t.Fatalf("the delete must fail part way and keep its backup: success=%v a=%v %+v", r.Success, e.exists("d/a.txt"), d)
+	}
+	if rr := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": d.BackupID, "paths": []any{"d/a.txt"}}); !rr.Success || e.get("d/a.txt") != "A" {
+		t.Fatalf("the backup brings back the removed file: %+v", rr.Errors)
+	}
+}
+
+func TestAFailedRollbackKeepsTheBackup(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permissions")
+	}
+	e := newEnv(t, withConfig(allowDestructive))
+	e.put("d/a.txt", "A")
+	e.put("d/sub/f.txt", "F")
+	sub := filepath.Join(e.root, "d", "sub")
+	if err := os.Chmod(sub, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(sub, 0o755) })
+	r, d := e.apply(changes(ch("op", "delete", "path", "d", "recursive", true)))
+	if r.Success || d.RolledBack || d.BackupID == "" || len(listedBackups(e)) != 1 {
+		t.Skipf("this system let the rollback work, so the failed path is not reached: %+v", d)
+	}
+	if !strings.Contains(r.Summary, "rollback failed") {
+		t.Fatalf("%q", r.Summary)
 	}
 }

@@ -157,7 +157,7 @@ func TestTheDocsListExactlyTheRegisteredTools(t *testing.T) {
 	cases := map[string]struct {
 		file, prefix string
 		count        int
-	}{"git": {"git-mcp.md", "git_", 43}, "fs": {"filesystem-mcp.md", "filesystem_", 10}}
+	}{"git": {"git-mcp.md", "git_", 43}, "fs": {"filesystem-mcp.md", "filesystem_", 9}}
 	for which, c := range cases {
 		b := build(t, which, "write")
 		registered := map[string]bool{}

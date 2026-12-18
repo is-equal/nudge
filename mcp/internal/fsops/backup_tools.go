@@ -10,13 +10,8 @@ import (
 	"github.com/is-equal/nudge/mcp/internal/contract"
 )
 
-type createBackupIn struct {
-	Paths []string `json:"paths" jsonschema:"files or directories to back up"`
-	Label string   `json:"label,omitempty" jsonschema:"short note that says why the backup was made"`
-}
-
 type restoreIn struct {
-	BackupID string   `json:"backup_id" jsonschema:"id from filesystem_create_backup, filesystem_apply_changes or filesystem_list_backups"`
+	BackupID string   `json:"backup_id" jsonschema:"id from filesystem_apply_changes or filesystem_list_backups"`
 	Paths    []string `json:"paths,omitempty" jsonschema:"restore only these paths of the backup; default is everything in it"`
 }
 
@@ -35,21 +30,9 @@ type backupInfo struct {
 
 func (f *server) addBackupTools() {
 	contract.Add(f.s, contract.Tool{
-		Name:  "filesystem_create_backup",
-		Title: "Create a backup",
-		Description: "Save a copy of files or directories before a risky change. Use it when you plan edits outside filesystem_apply_changes, which makes its own backup. " +
-			"Directories are saved with their content. A path that does not exist is recorded as absent, so a restore removes it.\n\n" +
-			"Limits: 1000 files and 50 MiB in one backup. It returns the backup_id for filesystem_restore_backup. The server keeps the newest backups, and any younger than 7 days by default.",
-		Effect: contract.Additive,
-	}, contract.Schema[createBackupIn](
-		contract.At("paths", contract.MinItems(1)),
-		contract.At("label", contract.Length(0, 200)),
-	), f.createBackup)
-
-	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_restore_backup",
 		Title: "Restore a backup",
-		Description: "Put files back as a backup saved them. Use it to undo filesystem_apply_changes or to return to a state that filesystem_create_backup saved. " +
+		Description: "Put files back as a backup saved them. Use it to undo filesystem_apply_changes. " +
 			"Files that did not exist at backup time are deleted, and a restored directory loses files that the backup does not list. " +
 			"A restore that would delete a directory that has content and that the backup did not hold is refused, like a recursive delete, unless the person started the server with that permission.\n\n" +
 			"Before it changes anything it saves the current state in a new backup and returns its id as undo_backup_id, so a restore can itself be undone. " +
@@ -68,32 +51,6 @@ func (f *server) addBackupTools() {
 		Effect:     contract.ReadOnly,
 		Idempotent: true,
 	}, contract.Schema[listBackupsIn](contract.At("limit", contract.Range(1, 200))), f.listBackups)
-}
-
-func (f *server) createBackup(ctx context.Context, c *contract.Call, in createBackupIn) contract.Result {
-	if e := f.batchLimit(len(in.Paths), "paths"); e != nil {
-		return contract.Fail("Too many paths", e)
-	}
-	var targets []loc
-	for _, p := range in.Paths {
-		l, e := f.locateReadable(p)
-		if e != nil {
-			return contract.Fail("Invalid path", e)
-		}
-		targets = append(targets, l)
-	}
-	release, e := f.lockWrite(ctx, targets)
-	if e != nil {
-		return contract.Fail("Backup failed: the project is busy", e)
-	}
-	defer release()
-	m, e := f.snapshot(targets, in.Label, c.OperationID)
-	if e != nil {
-		return contract.Fail("Backup failed", e)
-	}
-	res := contract.OK(fmt.Sprintf("Backed up %d files", m.Files), map[string]any{"backup_id": m.ID, "files": m.Files, "bytes": m.Bytes})
-	res.Resources = displayAll(f, targets)
-	return res
 }
 
 func displayAll(f *server, locs []loc) []string {

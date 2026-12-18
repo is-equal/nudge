@@ -2,6 +2,7 @@ package fsops
 
 import (
 	"context"
+	"github.com/is-equal/nudge/mcp/internal/contract"
 	"os"
 	"path/filepath"
 )
@@ -38,4 +39,28 @@ func LockExclusive(ctx context.Context, dirs func() []string) (func(), error) {
 		}
 		return reqs
 	}, "")
+}
+
+// RegisterForTest is Register that also returns a function which saves a backup of paths, as an
+// apply does before its changes, so a test can make a backup of a known state without a change.
+func RegisterForTest(s *contract.Server, opts Options) (func(label string, paths ...string) (string, error), error) {
+	f, err := register(s, opts)
+	if err != nil {
+		return nil, err
+	}
+	return func(label string, paths ...string) (string, error) {
+		var targets []loc
+		for _, p := range paths {
+			l, e := f.locate(p)
+			if e != nil {
+				return "", e
+			}
+			targets = append(targets, l)
+		}
+		m, e := f.snapshot(targets, label, "")
+		if e != nil {
+			return "", e
+		}
+		return m.ID, nil
+	}, nil
 }

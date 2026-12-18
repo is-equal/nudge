@@ -125,9 +125,7 @@ func TestRestoreThatWouldRebuildAGitDirectoryIsRefused(t *testing.T) {
 		e.put("evil/HEAD", "ref: refs/heads/main\n")
 		e.put("evil/objects/k", "x")
 		e.put("evil/refs/k", "x")
-		id := decode[struct {
-			ID string `json:"backup_id"`
-		}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"evil"}})).ID
+		id := e.backup("evil")
 		if err := os.RemoveAll(filepath.Join(e.root, "evil", "refs")); err != nil {
 			t.Fatal(err)
 		}

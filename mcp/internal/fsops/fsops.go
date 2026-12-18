@@ -21,9 +21,12 @@ type Options struct {
 	MaxFileBytes int64
 	MaxBatch     int
 	MaxResults   int
-	BackupKeep   int
-	// BackupMaxAge keeps a backup younger than this even when it is beyond BackupKeep.
+	// BackupKeep is the number of newest backups of a project that stay.
+	BackupKeep int
+	// BackupMaxAge removes a backup older than this, and an applied record too.
 	BackupMaxAge time.Duration
+	// BackupMaxBytes removes the oldest backups while a project's backups total more than this.
+	BackupMaxBytes int64
 	// GitTimeout bounds each git command that a search or a listing runs; default 5 seconds.
 	GitTimeout time.Duration
 }
@@ -39,13 +42,16 @@ func (o Options) withDefaults() Options {
 		o.MaxResults = 1000
 	}
 	if o.BackupKeep <= 0 {
-		o.BackupKeep = 50
+		o.BackupKeep = 20
+	}
+	if o.BackupMaxBytes <= 0 {
+		o.BackupMaxBytes = 100 << 20
 	}
 	if o.GitTimeout <= 0 {
 		o.GitTimeout = 5 * time.Second
 	}
 	if o.BackupMaxAge <= 0 {
-		o.BackupMaxAge = 7 * 24 * time.Hour
+		o.BackupMaxAge = 24 * time.Hour
 	}
 	return o
 }
@@ -62,11 +68,16 @@ type server struct {
 
 // Register opens each root and adds the file tools to s.
 func Register(s *contract.Server, opts Options) error {
+	_, err := register(s, opts)
+	return err
+}
+
+func register(s *contract.Server, opts Options) (*server, error) {
 	f := &server{s: s, opts: opts.withDefaults(), roots: map[string]*os.Root{}, writing: make(chan struct{}, 1)}
 	for _, dir := range s.Roots.Dirs() {
 		r, err := os.OpenRoot(dir)
 		if err != nil {
-			return fmt.Errorf("open root %s: %w", dir, err)
+			return nil, fmt.Errorf("open root %s: %w", dir, err)
 		}
 		f.roots[dir] = r
 	}
@@ -78,7 +89,7 @@ func Register(s *contract.Server, opts Options) error {
 	f.addDiffTool()
 	f.addChangeTools()
 	f.addBackupTools()
-	return nil
+	return f, nil
 }
 
 // limited builds a LIMIT_EXCEEDED error that names the limit with its value and the flag that
