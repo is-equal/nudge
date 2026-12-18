@@ -7,10 +7,20 @@ import (
 )
 
 type searchData struct {
+	Files  []string `json:"files"`
+	Counts []struct {
+		Path  string `json:"path"`
+		Count int    `json:"count"`
+	} `json:"counts"`
+	Total   int    `json:"total"`
+	Ignore  string `json:"ignore"`
 	Matches []struct {
-		Path string `json:"path"`
-		Line int    `json:"line"`
-		Text string `json:"text"`
+		Path     string `json:"path"`
+		Line     int    `json:"line"`
+		Text     string `json:"text"`
+		EndLine  int    `json:"end_line"`
+		Matches  []int  `json:"matches"`
+		Modified string `json:"modified"`
 	} `json:"matches"`
 	FilesScanned int    `json:"files_scanned"`
 	Skipped      int    `json:"skipped"`
@@ -30,12 +40,12 @@ func TestSearchByNameMatchesAGlobOrAPartOfTheName(t *testing.T) {
 	e.put("a/main_test.go", "x")
 	e.put("b/readme.md", "x")
 	d, _ := search(e, map[string]any{"mode": "name", "query": "*_test.go"})
-	if len(d.Matches) != 1 || d.Matches[0].Path != "a/main_test.go" {
-		t.Fatalf("glob: %+v", d.Matches)
+	if !equal(d.Files, []string{"a/main_test.go"}) {
+		t.Fatalf("glob: %+v", d.Files)
 	}
 	d, _ = search(e, map[string]any{"mode": "name", "query": "MAIN", "case_sensitive": false, "extensions": []any{"go"}})
-	if len(d.Matches) != 2 {
-		t.Fatalf("substring: %+v", d.Matches)
+	if len(d.Files) != 2 {
+		t.Fatalf("substring: %+v", d.Files)
 	}
 }
 
@@ -44,16 +54,16 @@ func TestSearchByTextAndRegexReturnPathLineAndShortenedText(t *testing.T) {
 	e := newEnv(t)
 	e.put("a.txt", "first\nneedle here\nlast\n")
 	e.put("b.txt", "Needle\nvalue 42\n")
-	d, _ := search(e, map[string]any{"mode": "text", "query": "needle"})
+	d, _ := search(e, map[string]any{"mode": "text", "query": "needle", "output_mode": "content"})
 	if len(d.Matches) != 1 || d.Matches[0].Path != "a.txt" || d.Matches[0].Line != 2 || d.Matches[0].Text != "needle here" {
 		t.Fatalf("text: %+v", d.Matches)
 	}
-	d, _ = search(e, map[string]any{"mode": "regex", "query": `value \d+`})
+	d, _ = search(e, map[string]any{"mode": "regex", "query": `value \d+`, "output_mode": "content"})
 	if len(d.Matches) != 1 || d.Matches[0].Path != "b.txt" || d.Matches[0].Line != 2 {
 		t.Fatalf("regex: %+v", d.Matches)
 	}
 	e.put("long.txt", "needle"+string(make([]byte, 0))+repeat("y", 500))
-	d, _ = search(e, map[string]any{"mode": "text", "query": "needle", "path": ".", "extensions": []any{"txt"}, "case_sensitive": true})
+	d, _ = search(e, map[string]any{"mode": "text", "query": "needle", "path": ".", "extensions": []any{"txt"}, "case_sensitive": true, "output_mode": "content"})
 	long := 0
 	for _, m := range d.Matches {
 		if m.Path == "long.txt" {
@@ -82,7 +92,7 @@ func TestSearchSkipsBinaryFilesAndCountsThem(t *testing.T) {
 	e.put("bin.dat", "needle\x00binary")
 	e.put("a.txt", "needle")
 	d, _ := search(e, map[string]any{"mode": "text", "query": "needle"})
-	if len(d.Matches) != 1 || d.Skipped != 1 || d.FilesScanned != 1 {
+	if !equal(d.Files, []string{"a.txt"}) || d.Skipped != 1 || d.FilesScanned != 1 {
 		t.Fatalf("want one match and one skipped file: %+v", d)
 	}
 }
@@ -96,7 +106,7 @@ func TestSearchPagesWithACursorInAStableOrder(t *testing.T) {
 	var got []string
 	cursor := ""
 	for i := 0; i < 5; i++ {
-		args := map[string]any{"mode": "text", "query": "hit", "max_results": 2}
+		args := map[string]any{"mode": "text", "query": "hit", "max_results": 2, "output_mode": "content"}
 		if cursor != "" {
 			args["cursor"] = cursor
 		}

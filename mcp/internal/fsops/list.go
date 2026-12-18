@@ -14,13 +14,16 @@ import (
 )
 
 type listIn struct {
-	Path        string   `json:"path,omitempty" jsonschema:"directory to list; default is the root"`
-	Depth       int      `json:"depth,omitempty" jsonschema:"levels to list below the directory; default 1"`
-	Pattern     string   `json:"pattern,omitempty" jsonschema:"glob on the entry name, for example *.go"`
-	Types       []string `json:"types,omitempty" jsonschema:"entry types to return: file, dir, symlink"`
-	ExcludeDirs []string `json:"exclude_dirs,omitempty" jsonschema:"directory names to skip; default node_modules. .git is always skipped"`
-	Limit       int      `json:"limit,omitempty" jsonschema:"most entries to return; default 500"`
-	Cursor      string   `json:"cursor,omitempty" jsonschema:"next_cursor of the previous response"`
+	Path           string   `json:"path,omitempty" jsonschema:"directory to list; default is the root"`
+	Depth          int      `json:"depth,omitempty" jsonschema:"levels to list below the directory; default 1"`
+	Pattern        string   `json:"pattern,omitempty" jsonschema:"glob on the entry name, for example *.go"`
+	Glob           string   `json:"glob,omitempty" jsonschema:"only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the name"`
+	Types          []string `json:"types,omitempty" jsonschema:"entry types to return: file, dir, symlink"`
+	ExcludeDirs    []string `json:"exclude_dirs,omitempty" jsonschema:"directory names to skip; default node_modules. .git is always skipped"`
+	Sort           string   `json:"sort,omitempty" jsonschema:"path (default), or modified: newest first, with the time"`
+	IncludeIgnored bool     `json:"include_ignored,omitempty" jsonschema:"also list what .gitignore ignores; default false"`
+	Limit          int      `json:"limit,omitempty" jsonschema:"most entries to return; default 500"`
+	Cursor         string   `json:"cursor,omitempty" jsonschema:"next_cursor of the previous response"`
 }
 
 type entryOut struct {
@@ -28,6 +31,8 @@ type entryOut struct {
 	Type   string `json:"type"`
 	Size   int64  `json:"size"`
 	Target string `json:"target,omitempty"`
+	// Modified is set only when the listing is sorted by time.
+	Modified string `json:"modified,omitempty"`
 }
 
 var defaultExcludes = []string{"node_modules"}
@@ -36,13 +41,14 @@ func (f *server) addListTools() {
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_list_directory",
 		Title: "List a directory",
-		Description: "List the entries of a directory, sorted by path, down to a depth. Use it to learn the layout of the project before you read or search. " +
+		Description: "List the entries of a directory, sorted by path or by time, down to a depth. Use it to learn the layout of the project before you read or search, or with glob to find files by path. " +
 			"Each entry has its path, type (file, dir or symlink) and size. A symlink is listed with its target text and is never followed.\n\n" +
-			"Directories named in exclude_dirs are skipped (default node_modules); .git is always skipped and a path inside it is refused, so use git-mcp for repository data. When the limit cuts the list, truncated is true and next_cursor goes into the next call.",
+			"Files ignored by git are skipped when git is available. Directories named in exclude_dirs are skipped (default node_modules); .git is always skipped and a path inside it is refused, so use git-mcp for repository data. When the limit cuts the list, truncated is true and next_cursor goes into the next call.",
 		Effect:     contract.ReadOnly,
 		Idempotent: true,
 	}, contract.Schema[listIn](
 		contract.At("depth", contract.Range(1, 10)),
+		contract.At("sort", contract.Enum("path", "modified")),
 		contract.At("types", contract.Items(1, 3)),
 		contract.At("types.[]", contract.Enum("file", "dir", "symlink")),
 		contract.At("limit", contract.Range(1, 2000)),
@@ -78,18 +84,34 @@ func (f *server) listDirectory(ctx context.Context, c *contract.Call, in listIn)
 	} else if !st.IsDir() {
 		return contract.Fail("Cannot list", contract.Errorf(contract.InvalidState, "the path is not a directory").On(in.Path))
 	}
-	l := lister{f: f, in: in, start: start, skip: skip, limit: or(in.Limit, 500), depth: or(in.Depth, 1), room: f.responseBudget() - envelopeReserve}
+	glob, err := compileGlob(in.Glob)
+	if err != nil {
+		return contract.Fail("Invalid glob", contract.Errorf(contract.InvalidArgument, "glob is not valid: %v", err))
+	}
+	l := lister{f: f, in: in, start: start, glob: glob, skip: skip, limit: or(in.Limit, 500), depth: or(in.Depth, 1), room: f.responseBudget() - envelopeReserve}
 	l.excludes = in.ExcludeDirs
 	if l.excludes == nil {
 		l.excludes = defaultExcludes
 	}
+	var ignoreMode, ignoreWarn string
+	l.ignores, ignoreMode, ignoreWarn = f.ignoreFor(ctx, start, in.IncludeIgnored)
 	l.walk(ctx)
+	if l.tooBig != nil {
+		return contract.Fail("Entry too large", l.tooBig)
+	}
 	data := map[string]any{"entries": l.out, "truncated": l.truncated}
+	if ignoreMode != "" {
+		data["ignore"] = ignoreMode
+	}
 	if l.truncated {
 		data["next_cursor"] = encodeCursor(skip + len(l.out))
 	}
 	res := contract.OK(fmt.Sprintf("Listed %d entries", len(l.out)), data)
 	res.Warnings = l.bad.warning()
+	res.Warnings = append(res.Warnings, l.ignores.warning()...)
+	if ignoreWarn != "" {
+		res.Warnings = append(res.Warnings, ignoreWarn)
+	}
 	res.Resources = []string{f.display(start)}
 	return res
 }
@@ -105,6 +127,8 @@ type lister struct {
 	f         *server
 	in        listIn
 	start     loc
+	glob      *pathGlob
+	ignores   *ignores
 	excludes  []string
 	skip      int
 	limit     int
@@ -112,12 +136,21 @@ type lister struct {
 	seen      int
 	out       []entryOut
 	truncated bool
+	tooBig    *contract.Error
 	bad       unreadable
 	room      int
 }
 
+type found struct {
+	p   string
+	d   fs.DirEntry
+	mod time.Time
+}
+
 func (l *lister) walk(ctx context.Context) {
 	l.out = []entryOut{}
+	byTime := l.in.Sort == "modified"
+	var all []found
 	base := l.start.fsPath()
 	_ = fs.WalkDir(l.start.root.FS(), base, func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -131,7 +164,7 @@ func (l *lister) walk(ctx context.Context) {
 		if p == base {
 			return nil
 		}
-		if skipped(d, l.excludes) {
+		if skipped(d, l.excludes) || l.ignores.has(p, d.IsDir()) {
 			return skipEntry(d)
 		}
 		depth := strings.Count(strings.TrimPrefix(strings.TrimPrefix(p, base), "/"), "/") + 1
@@ -142,30 +175,69 @@ func (l *lister) walk(ctx context.Context) {
 		if d.IsDir() && depth >= l.depth {
 			skipDir = fs.SkipDir
 		}
-		if !l.matches(d) {
+		if d.IsDir() && skipDir == nil {
+			l.ignores.enter(ctx, l.start.root, p)
+		}
+		if !l.matches(p, d) {
 			return skipDir
 		}
-		if l.seen < l.skip {
-			l.seen++
+		if byTime {
+			info, err := d.Info()
+			if err != nil {
+				l.bad.add(l.f.display(loc{root: l.start.root, dir: l.start.dir, rel: filepath.FromSlash(p)}))
+				return skipDir
+			}
+			all = append(all, found{p, d, info.ModTime()})
 			return skipDir
 		}
-		e := l.entry(p, d)
-		size := jsonSize(e) + 1
-		if len(l.out) == l.limit || size > l.room {
-			l.truncated = true
+		if l.page(found{p: p, d: d}) {
 			return fs.SkipAll
 		}
-		l.room -= size
-		l.out = append(l.out, e)
 		return skipDir
 	})
+	if byTime {
+		slices.SortStableFunc(all, func(a, b found) int { return b.mod.Compare(a.mod) })
+		for _, e := range all {
+			if l.page(e) {
+				break
+			}
+		}
+	}
 }
 
-func (l *lister) matches(d fs.DirEntry) bool {
+// page keeps an entry that falls in the requested page. It returns true when the page is full.
+func (l *lister) page(e found) bool {
+	if l.seen < l.skip {
+		l.seen++
+		return false
+	}
+	out := l.entry(e.p, e.d)
+	if l.in.Sort == "modified" {
+		out.Modified = e.mod.UTC().Format(time.RFC3339)
+	}
+	size := jsonSize(out) + 1
+	if len(l.out) == 0 && size > l.room {
+		l.tooBig = tooLarge(l.f, "a single entry")
+		l.truncated = true
+		return true
+	}
+	if len(l.out) == l.limit || size > l.room {
+		l.truncated = true
+		return true
+	}
+	l.room -= size
+	l.out = append(l.out, out)
+	return false
+}
+
+func (l *lister) matches(p string, d fs.DirEntry) bool {
 	if l.in.Pattern != "" {
 		if ok, _ := path.Match(l.in.Pattern, d.Name()); !ok {
 			return false
 		}
+	}
+	if !l.glob.match(p) {
+		return false
 	}
 	return len(l.in.Types) == 0 || slices.Contains(l.in.Types, typeName(d.Type()))
 }

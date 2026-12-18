@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/is-equal/nudge/mcp/internal/contract"
@@ -15,6 +16,7 @@ import (
 type readIn struct {
 	Items           []readItem `json:"items" jsonschema:"files to read; each item has a path and an optional line range"`
 	MaxBytesPerFile int        `json:"max_bytes_per_file,omitempty" jsonschema:"content limit for each file in bytes; default 32768"`
+	LineNumbers     bool       `json:"line_numbers,omitempty" jsonschema:"prefix each line with its number and a tab"`
 }
 
 type readItem struct {
@@ -89,7 +91,7 @@ func (f *server) readFiles(ctx context.Context, c *contract.Call, in readIn) con
 			skipped++
 			continue
 		}
-		o, e := f.readOne(it, perFile, room)
+		o, e := f.readOne(it, perFile, room, in.LineNumbers)
 		if e != nil {
 			o = fileOut{Path: it.Path, Error: contract.AsItem(e), SizeBytes: o.SizeBytes, SHA256: o.SHA256}
 			errs = append(errs, e.On(it.Path))
@@ -119,7 +121,7 @@ func (o fileOut) cost() int {
 	return len(b)
 }
 
-func (f *server) readOne(it readItem, maxBytes, jsonRoom int) (fileOut, *contract.Error) {
+func (f *server) readOne(it readItem, maxBytes, jsonRoom int, numbered bool) (fileOut, *contract.Error) {
 	l, e := f.locateReadable(it.Path)
 	if e != nil {
 		return fileOut{}, e
@@ -153,7 +155,7 @@ func (f *server) readOne(it readItem, maxBytes, jsonRoom int) (fileOut, *contrac
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return fileOut{}, fsError(err, it.Path)
 	}
-	if err := fillLines(&out, file, it, maxBytes, jsonRoom); err != nil {
+	if err := fillLines(&out, file, it, maxBytes, jsonRoom, numbered); err != nil {
 		return out, err
 	}
 	return out, nil
@@ -174,8 +176,9 @@ func hashAndSample(r io.Reader) (sum string, sample []byte, err error) {
 	return hex.EncodeToString(h.Sum(nil)), sample, nil
 }
 
-// fillLines counts every line and keeps the lines of the requested range up to maxBytes.
-func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int) *contract.Error {
+// fillLines counts every line and keeps the lines of the requested range up to maxBytes. With
+// numbered, each kept line starts with its number and a tab, and both limits count that prefix.
+func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int, numbered bool) *contract.Error {
 	start, end := max(it.StartLine, 1), it.EndLine
 	var content strings.Builder
 	sc := newLineScanner(r)
@@ -186,6 +189,9 @@ func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int) *
 			continue
 		}
 		text := sc.Text()
+		if numbered && !out.Truncated {
+			text = strconv.Itoa(line) + "\t" + text
+		}
 		if out.Truncated {
 			continue
 		}

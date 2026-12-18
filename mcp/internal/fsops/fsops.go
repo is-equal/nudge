@@ -24,6 +24,8 @@ type Options struct {
 	BackupKeep   int
 	// BackupMaxAge keeps a backup younger than this even when it is beyond BackupKeep.
 	BackupMaxAge time.Duration
+	// GitTimeout bounds each git command that a search or a listing runs; default 5 seconds.
+	GitTimeout time.Duration
 }
 
 func (o Options) withDefaults() Options {
@@ -38,6 +40,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.BackupKeep <= 0 {
 		o.BackupKeep = 50
+	}
+	if o.GitTimeout <= 0 {
+		o.GitTimeout = 5 * time.Second
 	}
 	if o.BackupMaxAge <= 0 {
 		o.BackupMaxAge = 7 * 24 * time.Hour

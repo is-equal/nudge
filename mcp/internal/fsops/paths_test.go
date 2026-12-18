@@ -74,7 +74,7 @@ func TestSymlinkToADirectoryOutsideIsNotListedWrittenOrSearched(t *testing.T) {
 	}
 	search := decode[struct {
 		Matches []any `json:"matches"`
-	}](t, e.c.Call("filesystem_search", map[string]any{"mode": "text", "query": "needle"}))
+	}](t, e.c.Call("filesystem_search", map[string]any{"mode": "text", "query": "needle", "output_mode": "content"}))
 	if len(search.Matches) != 0 {
 		t.Fatalf("search followed the link: %+v", search.Matches)
 	}

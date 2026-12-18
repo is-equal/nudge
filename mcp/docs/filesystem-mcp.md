@@ -24,6 +24,43 @@ filesystem-mcp --root /path/to/project
 
 With `--profile read` the server offers only the seven read tools.
 
+## Reading and searching
+
+An agent can read and search text with these tools alone.
+
+`filesystem_search` (`mode` is `name`, `text` or `regex`; regex is Go RE2):
+
+| Param | Meaning |
+|---|---|
+| `output_mode` | `files` (default) returns `files`, the paths. `count` returns `counts` (`path`, `count`) and a `total` for the files listed; the count is of matching lines, or of matches with `multiline`. `content` returns `matches`: `path`, `line` and `text` cut to 200 characters. A `name` search always returns `files`. |
+| `context` | 0 to 10 lines around each match, in `content` mode only. Overlapping and touching ranges merge, up to 60 lines in a block, so every page makes progress; a block longer than the response budget is cut with a warning. Each result is then a block: `line` and `end_line` bound it, `text` holds its lines and `matches` lists the line numbers that matched. `max_results` and the cursor count blocks. Not with `multiline`. |
+| `multiline` | The regex runs over the whole file, so `\n` and `(?s)` work (add `(?m)` for `^` and `$` per line). A `text` query then may hold newlines. Each match has `line`, `end_line` and its `text` cut to 500 characters. CRLF line ends count as `\n`, and the `\r` is dropped from the text. |
+| `glob` | Filter on the path from the root, with `/` separators: `**` for any number of folders, `{a,b}` for either, other segments as in `path.Match`. A glob without `/` matches the file name at any depth; a leading `/` or `./` anchors it at the root. It works with `extensions`; both must match. |
+| `sort` | `path` (default) or `modified`, newest first. Each result in `counts` and `matches` then has `modified` (RFC 3339). `files` stays a list of strings; a parallel `modified` list has the time of each, in the same order. The default output has no time. |
+| `include_ignored` | Also search what `.gitignore` ignores. |
+
+`filesystem_list_directory` takes `glob`, `sort` (entries then carry `modified`) and
+`include_ignored` the same way. With `glob` and `depth` it finds files by path.
+`filesystem_read_files` takes `line_numbers`: each line starts with its number and a tab, and
+`max_bytes_per_file` and the response budget count that prefix.
+
+**Ignored files.** When git is on `PATH` and the root is in a work tree, a search and a listing run
+`git ls-files -z --others --ignored --exclude-standard --directory` once and skip what it lists. That
+is git's own answer: nested `.gitignore`, `.git/info/exclude`, `core.excludesFile` and negation, and
+a tracked file is never ignored. `exclude_dirs` still applies (default `node_modules`). The
+root and a folder named by `path` are searched even when git ignores them. A folder that holds its
+own repository (an embedded one or a submodule) gets its own run, in that folder, at most 16 times
+a call; past that, or when git fails there, a warning names the folders. The response says `"ignore":"git"` when the
+rules applied and `"ignore":"default"` when git was not used (no git, no work tree, a failure), and
+then only `.git` and the excluded folders are skipped. With `include_ignored` it says nothing. A
+warning says so when git failed (other than "not a work tree") or printed more than 16 MiB, and then
+its rules were not used.
+
+Order is deterministic: the files are listed first, read by a pool of about `GOMAXPROCS` workers,
+and the results are taken in list order, so the output and the cursor do not depend on the timing.
+Each file is read once and matched as a whole; the query's literal (a `text` query, or the literal
+prefix of a regex) is looked up with `bytes.Index` first, so a file without it costs no regex.
+
 ## Changing files
 
 1. Read the file with `filesystem_read_files` and keep its `sha256`.
@@ -165,6 +202,31 @@ approval is the agent tool's own: its allow, ask and deny rules, which read the 
   refuse any path with a `.git` component, with `PATH_NOT_ALLOWED` and a message that points to
   git-mcp, because `.git/config` can hold tokens. A listing, a search and a directory diff always
   skip `.git`; an `exclude_dirs` that leaves it out does not let them in.
+- **Running git.** A search and a listing are the only tools that start a process, and only `git
+  ls-files`. Git is run directly, never through a shell, with cwd at the root (or at a folder below
+  it that holds its own valid `.git`, never one that only looks like a git folder), the call's time
+  limit, a process group that gets SIGTERM and then SIGKILL (on Windows only git itself is stopped),
+  stdout capped at 16 MiB and stderr never returned. Its environment is an allowlist (`PATH`, the
+  home and temp variables, and the config file locations `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  `GIT_CONFIG_NOSYSTEM`), so `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_DIR`, `GIT_EXEC_PATH`,
+  `GIT_TRACE*`, askpass programs and the like never reach it. It gets `GIT_OPTIONAL_LOCKS=0`,
+  `GIT_NO_LAZY_FETCH=1`, `GIT_ALLOW_PROTOCOL=none`, and the options `-c core.fsmonitor=false`,
+  `core.untrackedCache=false`, `safe.bareRepository=explicit`, `protocol.allow=never`,
+  `maintenance.auto=false`, `gc.auto=0`, and `--no-lazy-fetch` when git is 2.44 or later.
+  Each git command has its own 5-second deadline inside the call's time limit; when it runs out
+  (for example on a pipe named `.gitignore`) git is killed, the default rules apply and a warning
+  says so. Before the rules are trusted, `git rev-parse --show-toplevel` must name the root or a
+  folder above it (exactly the folder, for a nested repository); a `core.worktree` elsewhere is
+  refused with a warning. Git may read the repository's own metadata outside the root (`gitdir:`,
+  `commondir`, `core.excludesFile`) and never writes. A page that cannot hold one entry fails with
+  `RESPONSE_TOO_LARGE`, naming `--max-response-bytes`.
+  What this closes: the programs that a repository's config can name for `ls-files`. They are
+  `core.fsmonitor` (run by git on its own) and the transport of a promisor remote, which a partial
+  clone starts to fetch a missing blob (a URL such as `ext::sh -c ...`, or `ssh://` with
+  `core.sshCommand`); no transport is allowed and no lazy fetch is made. `ls-files` runs no hook,
+  and `core.excludesFile` and `include.path` only name files. What it does not guarantee: git is
+  still git, so a vulnerability in git itself, or in how it parses a hostile repository, is out of
+  reach of these settings. git-mcp does not use them, because lazy fetch is legitimate there.
 - **Limits.** `--max-file-bytes` caps the content of a write, the `new_text` of an edit and the
   size of a file after each edit. An edit computes the size of its result before it builds it, so
   `replace_all` of a short text by a long one fails with `LIMIT_EXCEEDED` and allocates nothing.
@@ -187,6 +249,8 @@ approval is the agent tool's own: its allow, ask and deny rules, which read the 
 
 ### Known limits
 
+- In a partial clone whose skip-worktree `.gitignore` blob is missing, git exits 0 and drops that
+  rule silently, because lazy fetch is off. Ignored files from that rule then appear in results.
 - Hook folders that a project tracks, such as `.husky/`, are ordinary files. The server does not
   protect them, and git runs them when the repository's config points to them.
 - A backup in the state folder can be changed by anyone who can write that folder. Restore checks

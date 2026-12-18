@@ -76,7 +76,7 @@ func TestSearchAndDiffStayInsideTheResponseLimitWhenTheTextNeedsEscaping(t *test
 	line := strings.Repeat("<", 150)
 	e.put("a.txt", strings.Repeat(line+"\n", 200))
 	e.put("b.txt", strings.Repeat(line+"x\n", 200))
-	s := e.c.Call("filesystem_search", map[string]any{"mode": "text", "query": "<<", "max_results": 1000})
+	s := e.c.Call("filesystem_search", map[string]any{"mode": "text", "query": "<<", "max_results": 1000, "output_mode": "content"})
 	if s.HasError(contract.ResponseTooLarge) || !decode[searchData](t, s).Truncated {
 		t.Fatalf("search must stop at the budget: %+v", s.Errors)
 	}

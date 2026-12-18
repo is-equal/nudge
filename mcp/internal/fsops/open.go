@@ -13,7 +13,12 @@ var errNotRegular = errors.New("not a regular file")
 // device that replaced a file cannot block a read. It returns the info with errNotRegular for
 // anything else than a regular file.
 func openRead(l loc) (*os.File, fs.FileInfo, error) {
-	file, err := l.root.OpenFile(l.rel, os.O_RDONLY|readFlags, 0)
+	return openIn(l.root, l.rel)
+}
+
+// openIn is openRead for a path below a root, which may be a folder opened with OpenRoot.
+func openIn(r *os.Root, rel string) (*os.File, fs.FileInfo, error) {
+	file, err := r.OpenFile(rel, os.O_RDONLY|readFlags, 0)
 	if err != nil {
 		return nil, nil, err
 	}
