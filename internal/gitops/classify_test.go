@@ -61,3 +61,17 @@ func TestErrorMessagesHideCredentialsAndStayShort(t *testing.T) {
 		t.Fatalf("message leaks or is long (%d bytes): %.200s", len(e.Message), e.Message)
 	}
 }
+
+// git 2.47 follows the path with six lines, more than the tail keeps.
+func TestTheLockErrorNamesTheFileWhenGitSaysMoreThanTheTailKeeps(t *testing.T) {
+	stderr := "fatal: Unable to create '/repo/.git/index.lock': File exists.\n\n" +
+		"Another git process seems to be running in this repository, e.g.\n" +
+		"an editor opened by 'git commit'. Please make sure all processes\n" +
+		"are terminated then try again. If it still fails, a git process\n" +
+		"may have crashed in this repository earlier:\n" +
+		"remove the file manually to continue."
+	e := lockError(output{stderr: stderr})
+	if !strings.Contains(e.Message, "may remove /repo/.git/index.lock") {
+		t.Fatalf("message = %q", e.Message)
+	}
+}

@@ -64,17 +64,20 @@ var signingRule = rule{
 // file, because it may belong to a live process.
 var lockRule = rule{
 	[]string{".lock': File exists", "could not lock config file", "but expected"},
-	func(out output) *contract.Error { return lockError(tail(out)) },
+	func(out output) *contract.Error { return lockError(out) },
 }
 
 var lockPathInMessage = regexp.MustCompile(`Unable to create '([^']+\.lock)'`)
 
 // lockError reports a lock failure. Every one is retryable: another git process is most likely
 // working. The message names the lock file when git did, and says that only the person, never the
-// agent, may remove it, and only after checking that no git process is running.
-func lockError(said string) *contract.Error {
+// agent, may remove it, and only after checking that no git process is running. The path is looked
+// up in all of git's output, because older git versions follow it with more lines than the tail
+// keeps.
+func lockError(out output) *contract.Error {
+	said := tail(out)
 	file := "the lock file"
-	if m := lockPathInMessage.FindStringSubmatch(said); m != nil {
+	if m := lockPathInMessage.FindStringSubmatch(redact(out.stderr + "\n" + out.stdout)); m != nil {
 		file = m[1]
 	}
 	return contract.Errorf(contract.ConcurrentModification,
