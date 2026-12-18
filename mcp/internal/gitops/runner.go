@@ -94,7 +94,7 @@ func (s *service) try(ctx context.Context, dir string, sp spec) (output, *contra
 	}
 	configureProcess(cmd)
 	cmd.WaitDelay = 3 * time.Second
-	stdout := &capBuffer{max: 4 * s.srv.Cfg.MaxResponseBytes}
+	stdout := &capBuffer{max: 4 * s.srv.MaxResponseBytes()}
 	stderr := &capBuffer{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if sp.stdout != nil {
@@ -184,7 +184,7 @@ func (r *repo) run(ctx context.Context, sp spec) (output, *contract.Error) {
 		return out, r.fail(ctx, out)
 	}
 	if out.truncated && !sp.cutOK {
-		return out, contract.Errorf(contract.LimitExceeded, "git printed more than the %d-byte limit, so the answer would be incomplete; narrow the request, for example with paths or a lower limit", 4*r.s.srv.Cfg.MaxResponseBytes)
+		return out, contract.Errorf(contract.LimitExceeded, "git printed more than the %d-byte limit, so the answer would be incomplete; narrow the request, for example with paths or a lower limit", 4*r.s.srv.MaxResponseBytes())
 	}
 	return out, nil
 }

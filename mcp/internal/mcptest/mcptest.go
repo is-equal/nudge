@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,13 +45,40 @@ func Config(name string, roots ...string) contract.Config {
 // the test passes its own writer to contract.NewServer.
 func Connect(t *testing.T, s *contract.Server) *Client {
 	t.Helper()
+	return ConnectWith(t, s, ClientOptions{})
+}
+
+// ClientOptions shape the test client as a real one: its name, which picks the response limit,
+// and the roots it offers. NoRoots leaves out the roots capability, as Codex does.
+type ClientOptions struct {
+	Name    string
+	Roots   []string
+	NoRoots bool
+	// Protocol is the protocol version the client asks for; empty means the newest.
+	Protocol string
+}
+
+// ConnectWith is Connect with a client shaped by o.
+func ConnectWith(t *testing.T, s *contract.Server, o ClientOptions) *Client {
+	t.Helper()
 	ctx := context.Background()
 	ct, st := mcp.NewInMemoryTransports()
 	ss, err := s.MCP.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(ctx, ct, nil)
+	if o.Name == "" {
+		o.Name = "test"
+	}
+	var opts *mcp.ClientOptions
+	if o.NoRoots {
+		opts = &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}}
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: o.Name, Version: "test"}, opts)
+	for _, r := range o.Roots {
+		client.AddRoots(&mcp.Root{URI: FileURI(r)})
+	}
+	cs, err := client.Connect(ctx, ct, &mcp.ClientSessionOptions{ProtocolVersion: o.Protocol})
 	if err != nil {
 		t.Fatalf("client connect: %v", err)
 	}
@@ -75,6 +105,44 @@ func (c *Client) CallContext(ctx context.Context, tool string, args map[string]a
 		c.t.Fatalf("call %s: %v", tool, err)
 	}
 	return r
+}
+
+// FileURI turns a local path into a file URI.
+func FileURI(p string) string {
+	p = filepath.ToSlash(p)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+// CallMeta is Call with request metadata, such as the session folder that Codex sends.
+func (c *Client) CallMeta(tool string, args map[string]any, meta map[string]any) Reply {
+	c.t.Helper()
+	res, err := c.session.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args, Meta: meta})
+	if err != nil {
+		c.t.Fatalf("call %s: %v", tool, err)
+	}
+	return decode(c.t, res)
+}
+
+func decode(t *testing.T, res *mcp.CallToolResult) Reply {
+	t.Helper()
+	body, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r Reply
+	if err := json.Unmarshal(body, &r); err != nil {
+		t.Fatalf("response is not an envelope: %s", body)
+	}
+	r.IsError = res.IsError
+	return r
+}
+
+// InitializeResult is what the server answered to initialize, such as its capabilities.
+func (c *Client) InitializeResult() *mcp.InitializeResult {
+	return c.session.InitializeResult()
 }
 
 // TryCall calls a tool and returns an error instead of failing the test, so a goroutine can use

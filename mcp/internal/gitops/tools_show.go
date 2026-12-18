@@ -51,7 +51,7 @@ func cutAtLine(s string, max int) (string, bool) {
 
 // patchBudget bounds a patch so that its JSON stays well under the response limit.
 func (s *service) patchBudget(requested, def, share int) int {
-	ceiling := s.srv.Cfg.MaxResponseBytes / 3 / atLeast(share, 1)
+	ceiling := s.srv.MaxResponseBytes() / 3 / atLeast(share, 1)
 	budget := atLeast(requested, def)
 	if budget > ceiling {
 		return ceiling

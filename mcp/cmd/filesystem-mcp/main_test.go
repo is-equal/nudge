@@ -54,7 +54,7 @@ func TestBadFlagsExitWithCode2AndVersionPrintsTheVersion(t *testing.T) {
 	for name, args := range map[string][]string{
 		"bad profile":         {"--root", root, "--profile", "bad"},
 		"response limit":      {"--root", root, "--max-response-bytes", "100"},
-		"no root":             {},
+		"missing root":        {"--root", root + "/missing"},
 		"state dir in a root": {"--root", root, "--state-dir", root + "/state"},
 		"unknown flag":        {"--root", root, "--nope"},
 	} {

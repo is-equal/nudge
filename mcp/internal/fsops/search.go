@@ -760,5 +760,5 @@ func (s *searcher) scanMultiline(b []byte) fileResult {
 // entry and a cursor that does not move.
 func tooLarge(f *server, what string) *contract.Error {
 	return contract.Errorf(contract.ResponseTooLarge, "%s is larger than the response budget; the limit is %d bytes per response (set with --max-response-bytes); search or list a narrower path",
-		what, f.s.Cfg.MaxResponseBytes)
+		what, f.s.MaxResponseBytes())
 }

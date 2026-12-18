@@ -8,6 +8,10 @@ are in [contract.md](contract.md).
 git-mcp --root /path/to/project
 ```
 
+The `nudge-git` plugin of the kit starts it for Claude Code, Codex and Antigravity, and downloads the
+binary of its own version from the GitHub release (`plugins/nudge-git/`). Without `--root` the
+server takes the project folder from the client ([contract.md](contract.md#the-project-folder-from-the-client)).
+
 The server runs the `git` on `PATH` with separate arguments and no shell. It never runs a command
 the agent writes. The person's git configuration, hooks, signing and credential helpers work as
 they do in a terminal.

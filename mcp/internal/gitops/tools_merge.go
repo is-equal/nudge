@@ -88,7 +88,7 @@ func (s *service) listLimit(requested, max, itemBytes int) int {
 	if requested > 0 {
 		return requested
 	}
-	fit := s.srv.Cfg.MaxResponseBytes / 3 / itemBytes
+	fit := s.srv.MaxResponseBytes() / 3 / itemBytes
 	if fit < 3 {
 		fit = 3
 	}

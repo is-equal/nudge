@@ -73,16 +73,11 @@ func Register(s *contract.Server, opts Options) error {
 }
 
 func register(s *contract.Server, opts Options) (*server, error) {
-	f := &server{s: s, opts: opts.withDefaults(), roots: map[string]*os.Root{}, writing: make(chan struct{}, 1)}
-	for _, dir := range s.Roots.Dirs() {
-		r, err := os.OpenRoot(dir)
-		if err != nil {
-			return nil, fmt.Errorf("open root %s: %w", dir, err)
-		}
-		f.roots[dir] = r
-	}
+	f := &server{s: s, opts: opts.withDefaults(), writing: make(chan struct{}, 1)}
 	sweepLockFiles()
-	f.backups = newBackupStore(s.Cfg.StateDir, projectKey(s.Roots.Dirs()))
+	if err := s.OnRoots(f.open); err != nil {
+		return nil, err
+	}
 	f.addReadTools()
 	f.addListTools()
 	f.addSearchTool()
@@ -90,6 +85,24 @@ func register(s *contract.Server, opts Options) (*server, error) {
 	f.addChangeTools()
 	f.addBackupTools()
 	return f, nil
+}
+
+// open opens each root and the backup store of the project. It runs once, before the first tool.
+func (f *server) open(roots *contract.Roots) error {
+	opened := map[string]*os.Root{}
+	for _, dir := range roots.Dirs() {
+		r, err := os.OpenRoot(dir)
+		if err != nil {
+			for _, o := range opened {
+				o.Close()
+			}
+			return fmt.Errorf("open root %s: %w", dir, err)
+		}
+		opened[dir] = r
+	}
+	f.roots = opened
+	f.backups = newBackupStore(f.s.Cfg.StateDir, projectKey(roots.Dirs()))
+	return nil
 }
 
 // limited builds a LIMIT_EXCEEDED error that names the limit with its value and the flag that
@@ -117,7 +130,7 @@ func (f *server) fileLimit() string { return fmt.Sprintf("%d bytes per file", f.
 // responseBudget is the part of the response limit that content may use, which leaves room for
 // the envelope and the other fields.
 func (f *server) responseBudget() int {
-	return f.s.Cfg.MaxResponseBytes * 8 / 10
+	return f.s.MaxResponseBytes() * 8 / 10
 }
 
 // lockWrite makes the call the only one on the folders that it changes, in this process and in

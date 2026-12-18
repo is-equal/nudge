@@ -85,7 +85,7 @@ func (f *server) readFiles(ctx context.Context, c *contract.Call, in readIn) con
 		out[i].Path = it.Path
 		room := budget - itemOverhead - 2*len(it.Path)
 		if room < minItemRoom || ctx.Err() != nil {
-			e := limited("the response is full before this item", fmt.Sprintf("%d bytes per response", f.s.Cfg.MaxResponseBytes), "--max-response-bytes", "read this item in another call, with fewer items per call")
+			e := limited("the response is full before this item", fmt.Sprintf("%d bytes per response", f.s.MaxResponseBytes()), "--max-response-bytes", "read this item in another call, with fewer items per call")
 			out[i].Truncated, out[i].Error = true, contract.AsItem(e)
 			errs = append(errs, e.On(it.Path))
 			skipped++

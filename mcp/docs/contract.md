@@ -101,13 +101,44 @@ Both servers take these flags. Each server adds its own (see its page).
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--root DIR` | none, required | An allowed directory. Repeat it for several roots. |
+| `--root DIR` | from the client | An allowed directory. Repeat it for several roots. Without it, the first call takes the project folder from the client (see below). |
 | `--profile read\|write` | `write` | `read` registers only the read-only tools. |
 | `--allow-destructive` | off | Enables operations that may lose data, such as a forced push or a recursive deletion. |
 | `--timeout` | `60s` | The time limit of one call. Some tools have a longer one. |
-| `--max-response-bytes` | `49152` | The size limit of one response. Claude Code saves a text result over 50,000 characters to a file instead of showing it, so the default stays below that. |
+| `--max-response-bytes` | `49152`, lower for some clients | The size limit of one response. Claude Code saves a text result over 50,000 characters to a file instead of showing it, so the default stays below that. Without the flag, a client with a lower limit of its own lowers it (see below). |
 | `--state-dir` | the user cache folder + `nudge/<server>` | The server's own files, such as backups and the lock. filesystem-mcp keeps them under `<state-dir>/<hash of the sorted real root paths>/`, so each project has its own. It is never inside a root. |
 | `--version` | | Prints the version to stderr. |
+
+### The project folder from the client
+
+The nudge plugins start each server without `--root`, because a plugin cannot name the project
+folder on every agent tool. The first tool call then binds the roots, once, from the client:
+
+1. the roots that the client answers to `roots/list`. Antigravity answers with the workspace. On
+   the 2026-07-28 protocol the server asks through an input request of the call, and on an older
+   one through `roots/list` itself;
+2. else the folder of the session that Codex sends in the call's `_meta`, under
+   `codex/sandbox-state` (`sandboxCwd`). The server advertises that experimental capability only
+   when it has no `--root`.
+
+The Claude Code plugin passes `--root` from `CLAUDE_PROJECT_DIR`. Both sources come from the agent
+tool, not from the model. The server refuses the home folder and the filesystem root as the
+project folder, because a client started outside a project would hand over every file of the
+person. A call with no source fails with `INVALID_STATE` and asks for `--root`; the next call tries
+again. Once bound, the roots stay until the server exits: a Codex call whose session folder is
+outside them fails with `INVALID_STATE`.
+
+### The response limit of each client
+
+Each limit sits below the client's own, so the server ends a page with a clear message before the
+client cuts the text without one. The server reads the client's name when it connects. The flag
+`--max-response-bytes` replaces these values.
+
+| Client | Limit | The client's own limit (measured on 2026-12-18) |
+|---|---|---|
+| Claude Code and any other | 49,152 bytes | saves a result over 50,000 characters to a file |
+| Codex (`codex-mcp-client`) | 24,576 bytes | keeps about 10,000 tokens and cuts the middle of the rest |
+| Antigravity (`antigravity-client`) | 8,192 bytes | the CLI keeps 10 KB inline and saves the rest to a file |
 
 Every tool input schema is plain JSON Schema that strict clients, such as Gemini, accept: no `$ref`,
 `$defs`, `oneOf`, `anyOf`, `allOf`, `const` or `not`, no type array, every array has `items`, and every

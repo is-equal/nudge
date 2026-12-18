@@ -16,6 +16,8 @@ import (
 	"runtime/debug"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -36,6 +38,9 @@ type Config struct {
 	Timeout time.Duration
 	// MaxResponseBytes bounds the JSON of one response. Tools keep their own budgets below it.
 	MaxResponseBytes int
+	// LimitSet is true when the person gave MaxResponseBytes; else a client with a lower limit
+	// of its own lowers it (clientLimits).
+	LimitSet bool
 	// StateDir keeps the server's own files, such as backups, outside the roots.
 	StateDir string
 }
@@ -45,7 +50,7 @@ func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) 
 	cfg := Config{Name: name, Version: version}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	fs.Func("root", "allowed directory; repeat for several roots (required)", func(v string) error {
+	fs.Func("root", "allowed directory; repeat for several roots; without it the server asks the client for the project folder on the first call", func(v string) error {
 		cfg.Roots = append(cfg.Roots, v)
 		return nil
 	})
@@ -61,6 +66,7 @@ func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) 
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
+	fs.Visit(func(f *flag.Flag) { cfg.LimitSet = cfg.LimitSet || f.Name == "max-response-bytes" })
 	if *showVersion {
 		fmt.Fprintln(os.Stderr, name, version)
 		os.Exit(0)
@@ -85,31 +91,47 @@ func defaultStateDir(name string) string {
 
 // Server wraps the SDK server with the shared policy and the audit log.
 type Server struct {
-	MCP   *mcp.Server
-	Cfg   Config
-	Roots *Roots
-	log   *slog.Logger
-	tools map[string]Tool
+	MCP *mcp.Server
+	Cfg Config
+	// Roots stays nil until the first call binds it, when the server started without --root.
+	Roots     *Roots
+	log       *slog.Logger
+	tools     map[string]Tool
+	limit     atomic.Int64
+	limitOnce sync.Once
+	// bindMu guards Roots, discovered and onBind while the roots are bound.
+	bindMu     sync.Mutex
+	discovered bool
+	onBind     []func(*Roots) error
 }
 
 // NewServer builds a server. instructions tell any model how to use the tools; keep them short.
 // The audit log goes to logOut as JSON lines; stdout stays reserved for the protocol.
 func NewServer(cfg Config, instructions string, logOut io.Writer) (*Server, error) {
-	roots, err := NewRoots(cfg.Roots)
-	if err != nil {
-		return nil, err
-	}
-	if err := roots.checkOutside(cfg.StateDir); err != nil {
-		return nil, err
+	var roots *Roots
+	opts := &mcp.ServerOptions{Instructions: instructions}
+	if len(cfg.Roots) > 0 {
+		var err error
+		if roots, err = NewRoots(cfg.Roots); err != nil {
+			return nil, err
+		}
+		if err := roots.checkOutside(cfg.StateDir); err != nil {
+			return nil, err
+		}
+	} else {
+		// Codex sends the folder of its session only to a server with this capability.
+		opts.Capabilities = &mcp.ServerCapabilities{Logging: &mcp.LoggingCapabilities{}, Experimental: map[string]any{codexSandboxState: map[string]any{}}}
 	}
 	logger := slog.New(slog.NewJSONHandler(logOut, nil)).With("server", cfg.Name)
+	opts.Logger = logger
 	s := &Server{
-		MCP:   mcp.NewServer(&mcp.Implementation{Name: cfg.Name, Version: cfg.Version}, &mcp.ServerOptions{Instructions: instructions, Logger: logger}),
+		MCP:   mcp.NewServer(&mcp.Implementation{Name: cfg.Name, Version: cfg.Version}, opts),
 		Cfg:   cfg,
 		Roots: roots,
 		log:   logger,
 		tools: map[string]Tool{},
 	}
+	s.limit.Store(int64(cfg.MaxResponseBytes))
 	s.MCP.AddReceivingMiddleware(s.wrapSchemaErrors)
 	return s, nil
 }
@@ -165,6 +187,10 @@ func Add[In any](s *Server, t Tool, schema any, h func(context.Context, *Call, I
 		},
 	}
 	mcp.AddTool(s.MCP, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		s.chooseLimit(req.Session)
+		if ask := s.askRoots(req); ask != nil {
+			return ask, nil, nil
+		}
 		resp := s.run(ctx, t, req, func(ctx context.Context, call *Call) Result { return h(ctx, call, in) })
 		return toolResult(resp), resp, nil
 	})
@@ -232,6 +258,10 @@ func (s *Server) run(ctx context.Context, t Tool, req *mcp.CallToolRequest, h fu
 		}
 		resp = s.finish(t, call, res, start)
 	}()
+	if e := s.bind(req); e != nil {
+		res = Fail("No project folder", e)
+		return resp
+	}
 	res = h(ctx, call)
 	res = mapContextErrors(ctx, res)
 	return resp
@@ -292,7 +322,7 @@ func (s *Server) envelope(t Tool, call *Call, res Result) Response {
 		return Response{Operation: t.Name, OperationID: call.OperationID, Summary: "Internal error", Warnings: []string{},
 			Errors: []*Error{Errorf(InternalError, "the server could not encode its response")}}
 	}
-	if len(body) > s.Cfg.MaxResponseBytes {
+	if len(body) > s.MaxResponseBytes() {
 		return s.tooLarge(t, resp, res, len(body))
 	}
 	return resp
@@ -308,7 +338,7 @@ func (s *Server) tooLarge(t Tool, resp Response, res Result, size int) Response 
 	if t.Effect == ReadOnly {
 		resp.Errors = append(resp.Errors, Errorf(ResponseTooLarge,
 			"the response has %d bytes, over the %d-byte limit; ask for less, for example fewer items, a line range, detail \"summary\" or a lower limit; the operation itself %s",
-			size, s.Cfg.MaxResponseBytes, map[bool]string{true: "succeeded", false: "failed"}[resp.Success]))
+			size, s.MaxResponseBytes(), map[bool]string{true: "succeeded", false: "failed"}[resp.Success]))
 		resp.Success = false
 		return resp
 	}
@@ -319,8 +349,8 @@ func (s *Server) tooLarge(t Tool, resp Response, res Result, size int) Response 
 	}
 	resp.Warnings = append(resp.Warnings, fmt.Sprintf(
 		"RESPONSE_TOO_LARGE: the full response had %d bytes, over the %d-byte limit, so the details were dropped; %s; read the state with a read tool",
-		size, s.Cfg.MaxResponseBytes, outcome))
-	fits := func() bool { body, err := json.Marshal(resp); return err == nil && len(body) <= s.Cfg.MaxResponseBytes }
+		size, s.MaxResponseBytes(), outcome))
+	fits := func() bool { body, err := json.Marshal(resp); return err == nil && len(body) <= s.MaxResponseBytes() }
 	for !fits() && len(resp.Errors) > 1 {
 		resp.Errors = resp.Errors[:len(resp.Errors)/2]
 	}
@@ -375,6 +405,7 @@ func (s *Server) wrapSchemaErrors(next mcp.MethodHandler) mcp.MethodHandler {
 		if !known {
 			t = Tool{Name: call.Params.Name}
 		}
+		s.chooseLimit(call.Session)
 		failed := Fail("Invalid arguments", Errorf(InvalidArgument, "%s", strings.Join(text, "; ")))
 		return toolResult(s.finish(t, newCall(t, call.Session), failed, time.Now())), nil
 	}
@@ -391,7 +422,11 @@ func newOperationID() string {
 func Run(s *Server) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s.log.Info("start", "version", s.Cfg.Version, "roots", s.Roots.Dirs(), "profile", s.Cfg.Profile, "allow_destructive", s.Cfg.AllowDestructive)
+	roots := []string{"from the client, on the first call"}
+	if s.Roots != nil {
+		roots = s.Roots.Dirs()
+	}
+	s.log.Info("start", "version", s.Cfg.Version, "roots", roots, "profile", s.Cfg.Profile, "allow_destructive", s.Cfg.AllowDestructive)
 	err := s.MCP.Run(ctx, &mcp.StdioTransport{})
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
 		return err
