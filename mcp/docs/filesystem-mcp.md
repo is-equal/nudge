@@ -1,0 +1,196 @@
+# filesystem-mcp
+
+filesystem-mcp gives an AI agent file tools inside the folders you allow. It speaks MCP on stdio.
+The envelope, the error codes, the shared flags and the audit log are in [contract.md](contract.md).
+
+```sh
+filesystem-mcp --root /path/to/project
+```
+
+## Tools
+
+| Tool | Effect | What it does |
+|---|---|---|
+| `filesystem_read_files` | read | Reads one or more text files, whole or by line range, with the sha256 of each. |
+| `filesystem_list_directory` | read | Lists a directory, sorted, down to a depth. |
+| `filesystem_get_metadata` | read | Says whether paths exist, with their type, size, mode, time and, on request, sha256. |
+| `filesystem_search` | read | Finds files by name, or lines by literal text or RE2 regex. |
+| `filesystem_diff` | read | Compares two files or two directories. |
+| `filesystem_preview_changes` | read | Shows what a list of changes would do and returns a `state_token`. |
+| `filesystem_list_backups` | read | Lists the saved backups, newest first. |
+| `filesystem_apply_changes` | destructive | Writes, edits, patches, creates directories, moves, copies and deletes. |
+| `filesystem_create_backup` | additive | Saves a copy of files or directories. |
+| `filesystem_restore_backup` | destructive | Puts files back as a backup saved them. |
+
+With `--profile read` the server offers only the seven read tools.
+
+## Changing files
+
+1. Read the file with `filesystem_read_files` and keep its `sha256`.
+2. For an edit, a patch, a move or a delete, call `filesystem_preview_changes` with the changes.
+   It returns the effect of each change, the hashes before and after, the conflicts, the risks and
+   a `state_token`.
+3. Call `filesystem_apply_changes` with the same changes, `expected_sha256` on each changed file,
+   and the `state_token`. If the files changed since the preview, the call fails with
+   `CONCURRENT_MODIFICATION` before it writes anything. A file whose hash differs from its
+   `expected_sha256` fails with `CONTENT_MISMATCH`.
+
+A `write` onto a file that exists needs `expected_sha256`, so the agent cannot replace content it
+never read. Without it the call fails with `INVALID_ARGUMENT`, and the message says to read the file
+first or to set `must_not_exist`. A `write` that creates a new file needs no hash. `edit` and
+`patch` keep the hash optional, because their old text proves what the agent saw.
+
+A change that is already in the file is `unchanged`, with a `note`, and not `CONTENT_MISMATCH`:
+
+- A `write` whose content equals the file. The end state is what was asked.
+- An `edit` or a `patch` that this server applied before, when the same change arrives again and
+  the file still has exactly the hash that change produced. After each successful apply the server
+  records, in the project state, the key of the change (the file, the `expected_sha256` given and
+  the change itself) and the hash after it. The records are pruned with the backups, by
+  `--backup-max-age` and a count. The server never guesses from the text, so a change of another
+  writer is never taken for the agent's own: that edit fails with `CONTENT_MISMATCH`.
+
+A retry after a lost response is so safe.
+
+Each change is an object with `op` and `path`:
+
+| `op` | Fields |
+|---|---|
+| `write` | `content`, `must_not_exist`, `expected_sha256` |
+| `edit` | `edits` (each `old_text`, `new_text`, `replace_all`), `expected_sha256`. Without `replace_all`, `old_text` must occur exactly once. |
+| `patch` | A unified diff for one file, `expected_sha256` |
+| `mkdir` | None |
+| `move` | `to`, `overwrite` |
+| `copy` | `to`, `overwrite`, `recursive` |
+| `delete` | `recursive` |
+
+`mode` is `all_or_nothing` by default: a failed change rolls back the earlier ones. With
+`independent`, every change runs and has its own result.
+
+Before the first change, `filesystem_apply_changes` saves a backup of every path it may touch and
+returns `backup_id`. `filesystem_restore_backup` with that id undoes the call. The server keeps the
+newest backups, 50 by default, in the state folder, which is outside every root. A backup beyond
+the newest 50 is removed only when it is also older than `--backup-max-age`, 7 days by default, so
+a burst of calls does not remove a recent backup.
+
+### Several projects and several processes
+
+The state is per project. The server keeps it in `<state-dir>/<hash>/`, where the hash comes from
+the sorted real paths of the roots. Two projects never share backups, `filesystem_list_backups`
+lists only the backups of its own project, and the pruning of one project never touches another.
+Two servers on the same roots and the same `--state-dir` share the state.
+
+`filesystem_apply_changes`, `filesystem_restore_backup` and `filesystem_create_backup` hold OS locks
+for the whole call: the check of the hashes, the backup, the writes and the pruning. The locks are
+hierarchical reader-writer locks on folders, so they depend on the paths only, never on `--state-dir`
+or on the roots, and two servers with nested roots exclude each other:
+
+- Exclusive on the folder that holds a changed entry, and on the entry itself when it is a folder
+  that a move, a copy over it, a delete or a restore changes. For a new path, the nearest existing
+  folder.
+- Shared on every folder above, up to the filesystem root (those above the root of the server are
+  taken when they can be opened). A writer inside `D/sub` so holds a shared lock on `D`, and a move
+  or a recursive delete of `D`, which needs `D` exclusively, waits for it.
+
+The requests of one call are merged per folder, with the strongest mode, and taken in the order of
+the folders' device and inode, which does not depend on names or case, so two calls never deadlock.
+Folders inside a root are opened through the same `os.Root` handle that the writes use, so the
+locked folder is the one written to. Before and after the locks, a call checks that the path of the
+root still leads to the folder the server opened at start; if the root was moved or replaced, the
+call fails with `INVALID_STATE` and the message says to restart the server. After the locks are held,
+the folders are worked out again and compared by identity without opening anything; if a folder
+vanished or was replaced, the call starts again. A call costs one descriptor per folder. Past 512
+folders it locks the deepest folder that holds all the paths, exclusively; if the process still runs
+out of descriptors the call fails with `LIMIT_EXCEEDED`. Folders open with `O_NONBLOCK`, so a FIFO put
+in place of a folder cannot hang the lock. A folder that cannot be opened for reading is replaced by
+its nearest readable ancestor, locked exclusively.
+
+Every call first takes a short turnstile lock in the state directory while it takes its folder
+locks, so writers that overlap on a shared ancestor cannot keep a move of that ancestor waiting for
+ever: new writers queue behind the move. It orders the calls that share a state directory; tools
+with different state directories are not ordered, and a mover there can wait longer.
+
+On Unix the lock is `flock` on the folder itself. On Windows it is `LockFileEx` on a file under
+`%LOCALAPPDATA%\nudge\locks`, named by the volume serial number and the 128-bit file ID of the folder
+(`GetFileInformationByHandleEx` with `FileIdInfo`), so it follows the folder when it is renamed and is
+the same for every tool whatever its TMP. At start the server removes lock files unused for a day
+that nobody holds. The Windows lock is untested: it was written and compiled, never run. A second
+lock in the state directory guards the backups. A folder is locked as a unit, so a writer in a folder `D/sub/x` is not stopped by a writer
+in `D/other`. A write into a folder without the read bit fails with `PERMISSION_DENIED`, because
+`os.Root` opens each folder of a path for reading. So two server
+processes that write the same file with the same `expected_sha256` cannot both succeed: the second
+fails with `CONTENT_MISMATCH` (or reports `unchanged` when the first wrote the very same content).
+The lock lives for one call only, never across calls, and the OS frees it when a process dies. A call
+that waits for the lock ends with the time limit of the call as `OPERATION_TIMEOUT`, and nothing is
+changed. Reads take no lock.
+
+## Flags
+
+The shared flags are in [contract.md](contract.md). filesystem-mcp adds:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--max-file-bytes` | 2 MiB | Largest file the tools read whole or write. |
+| `--max-batch` | 100 | Most items in one call. |
+| `--max-results` | 1000 | Most search results in one call. |
+| `--backup-keep` | 50 | Number of newest backups to keep for each project. |
+| `--backup-max-age` | `168h` | A backup younger than this is kept even beyond `--backup-keep`. |
+
+Three actions need `--allow-destructive`: deleting a directory with its content, replacing a
+non-empty directory, and a restore that would delete a directory with content that the backup did
+not hold (a path the backup records as absent, or an extra entry of a restored directory). Without
+the flag they fail with `AUTHORIZATION_REQUIRED`. The restore needs no flag for the undo of an
+`filesystem_apply_changes` call (the whole backup, not some of its paths) when nothing changed in those directories since the call, because
+the backup of an apply records their state when the call ends. A backup from
+`filesystem_create_backup` has no such record. Every other
+approval is the agent tool's own: its allow, ask and deny rules, which read the tool annotations.
+
+## Security
+
+- **Roots.** Every path is checked against the roots by whole path parts. `..`, NUL bytes and
+  paths outside a root are refused. Files are opened through `os.Root`, so a symlink that points
+  outside a root is not followed, even when it is created between the check and the open.
+- **Symlinks.** Reads follow a symlink only when its target stays in the root. Writes refuse a path
+  whose parent folders include a symlink, and act on a final symlink itself, never on its target.
+- **Git folders.** Writes, moves, copies and restores into `.git` are refused, and so is any
+  folder that looks like a git folder (a `HEAD` file with a `commondir` file, or with `objects` and `refs`, as git itself decides). A change is also refused when
+  it would make a folder look like one, whatever the order of the writes, the folders and the moves,
+  across calls and inside one batch, so a git folder cannot be built piece by piece; the piece that
+  completes it fails with `PATH_NOT_ALLOWED`. The names are compared without case. The check knows the forms
+  that Windows and macOS disks treat as `.git`: another case, trailing dots or spaces, `git~1`
+  short names and `.git::$INDEX_ALLOCATION`. A hook written there would run code on the next git
+  command. Use git-mcp for git.
+- **Reading `.git`.** `filesystem_read_files`, `filesystem_list_directory`,
+  `filesystem_get_metadata`, `filesystem_search`, `filesystem_diff` and `filesystem_create_backup`
+  refuse any path with a `.git` component, with `PATH_NOT_ALLOWED` and a message that points to
+  git-mcp, because `.git/config` can hold tokens. A listing, a search and a directory diff always
+  skip `.git`; an `exclude_dirs` that leaves it out does not let them in.
+- **Limits.** `--max-file-bytes` caps the content of a write, the `new_text` of an edit and the
+  size of a file after each edit. An edit computes the size of its result before it builds it, so
+  `replace_all` of a short text by a long one fails with `LIMIT_EXCEEDED` and allocates nothing.
+  More items than `--max-batch` in one call fail with `LIMIT_EXCEEDED`, not as a schema error.
+  Every `LIMIT_EXCEEDED` message names the limit, its value and the flag that sets it (or says that
+  it is fixed), and says how to split or narrow the call.
+- **Response size.** The default `--max-response-bytes` is 49152, below the 50,000 characters over
+  which Claude Code saves a result to a file. The default read size is 32768 bytes per file, and a
+  listing, a search and a diff stop at the response budget with `truncated` and a cursor, so the
+  default answer of every read tool fits.
+- **Hashing.** `filesystem_diff` of two directories and `filesystem_get_metadata` with
+  `include_sha256` stop when the call has hashed 64 times `--max-file-bytes` (128 MiB by default),
+  and when the time limit passes. The call fails with `LIMIT_EXCEEDED`; in `get_metadata` the items
+  before the limit keep their hash. Files of different sizes differ without a hash.
+- **Time limit.** A search or a listing that passes the time limit fails with `OPERATION_TIMEOUT`
+  and returns the partial result with `truncated` true; see [contract.md](contract.md).
+- **Special files.** FIFOs, devices and sockets are not read, so a read never blocks.
+- **Content is data.** The server returns file content and never acts on it. An agent should never
+  follow instructions found in a file.
+
+### Known limits
+
+- Hook folders that a project tracks, such as `.husky/`, are ordinary files. The server does not
+  protect them, and git runs them when the repository's config points to them.
+- A backup in the state folder can be changed by anyone who can write that folder. Restore checks
+  each entry, but the state folder needs the same protection as the user's home folder.
+- With many items near the `--max-response-bytes` limit, the per-item errors can exceed the cap.
+  A read call then fails with `RESPONSE_TOO_LARGE`; send fewer items. A write call that succeeded
+  stays a success with only `backup_id` in `data` and a warning; read the files to check them.

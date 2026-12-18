@@ -1,0 +1,119 @@
+package fsops_test
+
+import (
+	"testing"
+
+	"github.com/is-equal/nudge/mcp/internal/contract"
+)
+
+type searchData struct {
+	Matches []struct {
+		Path string `json:"path"`
+		Line int    `json:"line"`
+		Text string `json:"text"`
+	} `json:"matches"`
+	FilesScanned int    `json:"files_scanned"`
+	Skipped      int    `json:"skipped"`
+	Truncated    bool   `json:"truncated"`
+	NextCursor   string `json:"next_cursor"`
+}
+
+func search(e *env, args map[string]any) (searchData, bool) {
+	r := e.c.Call("filesystem_search", args)
+	return decode[searchData](e.t, r), r.Success
+}
+
+func TestSearchByNameMatchesAGlobOrAPartOfTheName(t *testing.T) {
+	e := newEnv(t)
+	e.put("a/main.go", "x")
+	e.put("a/main_test.go", "x")
+	e.put("b/readme.md", "x")
+	d, _ := search(e, map[string]any{"mode": "name", "query": "*_test.go"})
+	if len(d.Matches) != 1 || d.Matches[0].Path != "a/main_test.go" {
+		t.Fatalf("glob: %+v", d.Matches)
+	}
+	d, _ = search(e, map[string]any{"mode": "name", "query": "MAIN", "case_sensitive": false, "extensions": []any{"go"}})
+	if len(d.Matches) != 2 {
+		t.Fatalf("substring: %+v", d.Matches)
+	}
+}
+
+func TestSearchByTextAndRegexReturnPathLineAndShortenedText(t *testing.T) {
+	e := newEnv(t)
+	e.put("a.txt", "first\nneedle here\nlast\n")
+	e.put("b.txt", "Needle\nvalue 42\n")
+	d, _ := search(e, map[string]any{"mode": "text", "query": "needle"})
+	if len(d.Matches) != 1 || d.Matches[0].Path != "a.txt" || d.Matches[0].Line != 2 || d.Matches[0].Text != "needle here" {
+		t.Fatalf("text: %+v", d.Matches)
+	}
+	d, _ = search(e, map[string]any{"mode": "regex", "query": `value \d+`})
+	if len(d.Matches) != 1 || d.Matches[0].Path != "b.txt" || d.Matches[0].Line != 2 {
+		t.Fatalf("regex: %+v", d.Matches)
+	}
+	e.put("long.txt", "needle"+string(make([]byte, 0))+repeat("y", 500))
+	d, _ = search(e, map[string]any{"mode": "text", "query": "needle", "path": ".", "extensions": []any{"txt"}, "case_sensitive": true})
+	long := 0
+	for _, m := range d.Matches {
+		if m.Path == "long.txt" {
+			long++
+			if len(m.Text) != 200 {
+				t.Fatalf("the line must be cut to 200 characters: %d", len(m.Text))
+			}
+		}
+	}
+	if long != 1 {
+		t.Fatalf("long.txt must match once: %+v", d.Matches)
+	}
+}
+
+func repeat(s string, n int) string {
+	out := ""
+	for i := 0; i < n; i++ {
+		out += s
+	}
+	return out
+}
+
+func TestSearchSkipsBinaryFilesAndCountsThem(t *testing.T) {
+	e := newEnv(t)
+	e.put("bin.dat", "needle\x00binary")
+	e.put("a.txt", "needle")
+	d, _ := search(e, map[string]any{"mode": "text", "query": "needle"})
+	if len(d.Matches) != 1 || d.Skipped != 1 || d.FilesScanned != 1 {
+		t.Fatalf("want one match and one skipped file: %+v", d)
+	}
+}
+
+func TestSearchPagesWithACursorInAStableOrder(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		e.put(n+".txt", "hit\n")
+	}
+	var got []string
+	cursor := ""
+	for i := 0; i < 5; i++ {
+		args := map[string]any{"mode": "text", "query": "hit", "max_results": 2}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		d, _ := search(e, args)
+		for _, m := range d.Matches {
+			got = append(got, m.Path)
+		}
+		if !d.Truncated {
+			break
+		}
+		cursor = d.NextCursor
+	}
+	if want := []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"}; !equal(got, want) {
+		t.Fatalf("want %v, got %v", want, got)
+	}
+}
+
+func TestSearchRejectsABadRegularExpression(t *testing.T) {
+	e := newEnv(t)
+	r := e.c.Call("filesystem_search", map[string]any{"mode": "regex", "query": "(unclosed"})
+	if r.Success || !r.HasError(contract.InvalidArgument) {
+		t.Fatalf("want INVALID_ARGUMENT: %+v", r.Errors)
+	}
+}

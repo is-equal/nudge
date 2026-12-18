@@ -1,0 +1,204 @@
+package fsops_test
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/is-equal/nudge/mcp/internal/contract"
+	"github.com/is-equal/nudge/mcp/internal/fsops"
+	"github.com/is-equal/nudge/mcp/internal/mcptest"
+)
+
+// env is a server over a root next to an outside directory that no tool may touch.
+type env struct {
+	t       *testing.T
+	base    string
+	root    string
+	outside string
+	state   string
+	c       *mcptest.Client
+}
+
+type setup struct {
+	cfg  func(*contract.Config)
+	opts fsops.Options
+}
+
+func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, base: base, root: filepath.Join(base, "root"), outside: filepath.Join(base, "outside"), state: filepath.Join(base, "state")}
+	for _, d := range []string{e.root, e.outside, filepath.Join(base, "root_evil")} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := &setup{}
+	for _, tw := range tweaks {
+		tw(st)
+	}
+	cfg := mcptest.Config("filesystem-mcp", e.root)
+	cfg.StateDir = e.state
+	if st.cfg != nil {
+		st.cfg(&cfg)
+	}
+	s, err := contract.NewServer(cfg, "test", mcptest.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fsops.Register(s, st.opts); err != nil {
+		t.Fatal(err)
+	}
+	e.c = mcptest.Connect(t, s)
+	return e
+}
+
+func withConfig(f func(*contract.Config)) func(*setup) { return func(s *setup) { s.cfg = f } }
+func withOptions(o fsops.Options) func(*setup)         { return func(s *setup) { s.opts = o } }
+func allowDestructive(c *contract.Config)              { c.AllowDestructive = true }
+
+func (e *env) put(rel, content string) string {
+	e.t.Helper()
+	p := filepath.Join(e.root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	// WriteFile applies the umask of the machine; a test that reads the mode needs a fixed one.
+	if err := os.Chmod(p, 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	return p
+}
+
+func (e *env) get(rel string) string {
+	e.t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.root, rel))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (e *env) exists(rel string) bool {
+	_, err := os.Lstat(filepath.Join(e.root, rel))
+	return err == nil
+}
+
+func (e *env) link(rel, target string) {
+	e.t.Helper()
+	if err := os.Symlink(target, filepath.Join(e.root, rel)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// snapshot hashes every file under dir, to show that nothing changed.
+func snapshot(t *testing.T, dir string) string {
+	t.Helper()
+	var lines []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		line := p
+		if d.Type().IsRegular() {
+			b, _ := os.ReadFile(p)
+			sum := sha256.Sum256(b)
+			line += " " + hex.EncodeToString(sum[:])
+		}
+		lines = append(lines, line)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "\n")
+}
+
+func sum(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+func decode[T any](t *testing.T, r mcptest.Reply) T {
+	t.Helper()
+	var v T
+	r.DataInto(t, &v)
+	return v
+}
+
+type applyData struct {
+	BackupID   string `json:"backup_id"`
+	RolledBack bool   `json:"rolled_back"`
+	Results    []struct {
+		Index     int           `json:"index"`
+		Success   bool          `json:"success"`
+		Change    string        `json:"change"`
+		ErrorCode contract.Code `json:"error_code"`
+	} `json:"results"`
+}
+
+func (e *env) apply(args map[string]any) (mcptest.Reply, applyData) {
+	e.t.Helper()
+	r := e.c.Call("filesystem_apply_changes", args)
+	var d applyData
+	if string(r.Data) != "null" && len(r.Data) > 0 {
+		r.DataInto(e.t, &d)
+	}
+	return r, d
+}
+
+func ch(kv ...any) map[string]any {
+	m := map[string]any{}
+	for i := 0; i < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1]
+	}
+	return m
+}
+
+func changes(c ...map[string]any) map[string]any {
+	list := make([]any, len(c))
+	for i, x := range c {
+		list[i] = x
+	}
+	return map[string]any{"changes": list}
+}
+
+func writeFile(p, content string) error { return os.WriteFile(p, []byte(content), 0o644) }
+func readFile(p string) (string, error) {
+	b, err := os.ReadFile(p)
+	return string(b), err
+}
+
+func containsText(r mcptest.Reply, s string) bool { return strings.Contains(string(r.Data), s) }
+
+func (e *env) holdProjectLock() func() {
+	e.t.Helper()
+	release, err := fsops.HoldWriter(e.root, filepath.Join(e.root, "a.txt"), false, e.projectStateDir())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return release
+}
+
+// backupDir is where the server keeps the backups of this env's project.
+func (e *env) backupDir() string {
+	return filepath.Join(e.state, fsops.ProjectKey([]string{e.root}), "backups")
+}
+
+// projectStateDir is the state directory of this env's project, where the turnstile is.
+func (e *env) projectStateDir() string {
+	return filepath.Join(e.state, fsops.ProjectKey([]string{e.root}))
+}
