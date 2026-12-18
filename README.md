@@ -71,8 +71,8 @@ sources cited, and each fact checked against the code before it is written. It f
 project's docs folder and conventions and follows them. A project without conventions can take
 the short defaults in `templates/docs/` (`conventions.md` and `diagrams.md`). The scripts in
 `skills/docs/scripts/` check links, SVG diagrams, splits, word counts and the impact of a
-change; a project keeps its exceptions in `<docs folder>/.nudge-docs.json`
-(`skills/docs/references/config.md`).
+change. They keep no config file: the project's values are flags, and the agent judges each
+broken reference that the link check lists.
 
 ## Security
 

@@ -4,9 +4,8 @@
 Run from the repository root:
   python3 <skill>/scripts/check_svg.py [--docs DIR] [--png DIR] [-v] [SVG ...]
 Without files it checks every SVG under the docs folder. With --png it renders each file with
-rsvg-convert into DIR, so you can look at the image. The section "svg" of
-<docs>/.nudge-docs.json sets the maximum width, the font family and the background
-(references/config.md). Text widths are estimates (8 px a character at 14 px bold, 6.5 px at
+rsvg-convert into DIR, so you can look at the image. --max-width, --font and --background set
+the project's values; 0 or 'none' turns that check off. Text widths are estimates (8 px a character at 14 px bold, 6.5 px at
 12 px), so a finding near a limit needs a look at the rendered image. Exit code 1 means at least
 one file rule failed.
 """
@@ -19,7 +18,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-import docs_config
+import docs_folder
 
 NS = '{http://www.w3.org/2000/svg}'
 MIN_BOX_GAP = 20
@@ -348,9 +347,15 @@ def main():
     parser.add_argument('--png', metavar='DIR', help='render each file to DIR with rsvg-convert')
     parser.add_argument('-v', '--verbose', action='store_true',
                         help='also print the layout estimates')
+    parser.add_argument('--max-width', type=int, default=DEFAULTS['max_width'],
+                        help='the largest viewBox width (default: %(default)s; 0: no check)')
+    parser.add_argument('--font', help='a font that the root font-family must name')
+    parser.add_argument('--background', default=DEFAULTS['background'],
+                        help="the color of the first rect (default: %(default)s; 'none': no check)")
     args = parser.parse_args()
-    docs = docs_config.docs_root(args.docs)
-    rules = {**DEFAULTS, **docs_config.section(docs, 'svg')}
+    docs = docs_folder.docs_root(args.docs)
+    rules = {'max_width': args.max_width or None, 'font_family': args.font,
+             'background': None if args.background == 'none' else args.background}
     files = args.files or sorted(glob.glob(f'{docs}/**/*.svg', recursive=True))
     if args.png:
         os.makedirs(args.png, exist_ok=True)

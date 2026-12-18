@@ -14,8 +14,8 @@ text, and writes to DIR:
      arrow line by hand, with the highlight snippet of references/svg-snippets.md;
   2. impact.md: the pages, the matched terms, the rule IDs of the critical-rules section that name
      a term, and a table to fill in.
-The sections "impact" and "svg" of <docs>/.nudge-docs.json set the extra generic terms, the
-heading of the critical-rules section and the accent color (references/config.md).
+--generic adds names that half of the docs use (the product name, a module), so they are no
+match; --rules-heading and --accent set the critical-rules heading and the highlight color.
 The matches are a starting point: read each page and diagram before you trust them.
 """
 import argparse
@@ -27,13 +27,13 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-import docs_config
+import docs_folder
 
 NS = '{http://www.w3.org/2000/svg}'
 ACCENT = '#C2255C'
 RULES_HEADING = 'Critical rules'
 SKIP_FILES = re.compile(r'(\.lock|lockfile|package-lock\.json|\.png|\.webp|\.jar)$')
-# Folder and file names that half of any project's docs use; the config adds the project's own.
+# Folder and file names that half of any project's docs use; --generic adds the project's own.
 GENERIC = {'main', 'index', 'test', 'tests', 'src', 'kotlin', 'internal', 'java', 'res', 'app',
            'android', 'ios', 'api', 'web', 'docs', 'values', 'drawable', 'readme', 'overview',
            'build', 'gradle', 'lib', 'shared', 'pages', 'cmd', 'handler', 'service', 'repository',
@@ -163,12 +163,16 @@ def main():
     parser.add_argument('--diff', help="git range, or 'worktree'")
     parser.add_argument('--files', nargs='*', default=[])
     parser.add_argument('--terms', nargs='*', default=[])
+    parser.add_argument('--generic', nargs='+', default=[], metavar='TERM',
+                        help="names that half of the project's docs use, so they are no match")
+    parser.add_argument('--rules-heading', default=RULES_HEADING,
+                        help='the heading of the critical-rules section (default: %(default)s)')
+    parser.add_argument('--accent', default=ACCENT,
+                        help='the highlight color (default: %(default)s)')
     args = parser.parse_args()
-    docs = docs_config.docs_root(args.docs)
-    conf = docs_config.section(docs, 'impact')
-    generic = GENERIC | {t.lower() for t in conf.get('generic_terms', [])}
-    heading = conf.get('rules_heading', RULES_HEADING)
-    accent = docs_config.section(docs, 'svg').get('accent', ACCENT)
+    docs = docs_folder.docs_root(args.docs)
+    generic = GENERIC | {t.lower() for t in args.generic}
+    heading, accent = args.rules_heading, args.accent
     files = list(args.files) + (changed_files(args.diff) if args.diff else [])
     files = [f for f in files if not SKIP_FILES.search(f)]
     terms = set(args.terms)

@@ -36,7 +36,6 @@ Before the first change, find these and read the parts that the task needs:
 | Diagram conventions | a diagrams page or section next to the docs conventions |
 | Writing rules, glossary | the rules folder of the agent files; a glossary page in the docs folder |
 | Language, page templates | the docs conventions; else the existing pages |
-| Script config | `<docs folder>/.nudge-docs.json` ([references/config.md](references/config.md)) |
 
 The project's files always win over this skill. If they disagree with it, follow them and say
 so in the report.
@@ -77,8 +76,10 @@ docs: an accepted proposal moves into the docs in their own format.
 
 ## 4. Before you finish
 
-1. For a change in the repository, `check_links.py` reports 0 broken. A "known" entry comes
-   from the project's config file; never add one to hide a new broken link.
+1. For a change in the repository, fix every broken reference that `check_links.py` lists. A
+   reference that is not a link to fix (an example path, a page planned on purpose, or a
+   reference in a file that must never change, such as an applied migration) stays: name each
+   one and its reason in the report.
 2. `check_svg.py` reports no `FILE` problem for the SVGs you changed, and you looked at their
    PNGs.
 3. For a big change (a new area page, a split, a rename across pages), ask a new agent for an
@@ -93,7 +94,8 @@ The scripts are in [scripts/](scripts/) next to this file. They use only the Pyt
 library. Run them from the repository root with their full path, for example
 `python3 <this skill's folder>/scripts/check_links.py`. Each one prints its usage with `--help`.
 All but `check_split.py` take `--docs DIR` (default: the first of `docs`, `doc` or
-`documentation` that exists).
+`documentation` that exists). The project's values, such as the SVG font or the names of the
+source sections, are flags; they come from the project's docs conventions.
 
 | Script | Checks |
 |---|---|

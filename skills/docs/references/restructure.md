@@ -29,10 +29,9 @@ project's docs conventions about the page skeleton, reference pages and rule IDs
    in the main page. Prefer the short section when a central section is cited from many places
    or from a file that must not change.
 4. Never edit a file that the project says must not change (for example an applied database
-   migration). Its broken references belong in the `known` list of the config file
-   ([config.md](config.md)), with the reason.
+   migration). Its broken references stay: name each one and its reason in the report.
 5. If you edit a code comment, run the checks of that part of the project before the commit.
-6. Run `$S/check_links.py` until it reports 0 broken.
+6. Run `$S/check_links.py` until it lists only the references of step 4.
 
 ## Rename rule IDs
 

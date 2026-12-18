@@ -4,12 +4,11 @@
 Run from the repository root: python3 <skill>/scripts/check_links.py [--docs DIR]
 It checks Markdown links, bare paths to .md and .svg files, #anchors, and quoted section names
 (a path, then 'section "Name"'). It reads the files that git tracks or does not ignore.
-The section "links" of <docs>/.nudge-docs.json adds the project's exceptions (references/config.md):
-a broken reference in a "known" file is listed apart, for example a comment in a file that must
-never change. Exit code 1 means a broken link that is not known.
+It lists every broken reference and keeps no exception: the agent judges each one, because an
+example path, a page planned on purpose or a file that must never change is not a defect.
+Exit code 1 means at least one broken reference.
 """
 import argparse
-import fnmatch
 import os
 import re
 import subprocess
@@ -17,7 +16,7 @@ import sys
 import unicodedata
 from urllib.parse import unquote
 
-import docs_config
+import docs_folder
 
 # Text files that can hold a reference to a doc: docs, code, config and build files.
 CHECKED = re.compile(
@@ -44,33 +43,20 @@ def bare_path_pattern(section_words):
 
 
 class Config:
-    def __init__(self, root):
-        links = docs_config.section(root, 'links')
+    def __init__(self, root, roots=None, names=None, section_words=None):
         self.root = root
-        self.skip = tuple(links.get('skip', [])) + (docs_config.config_path(root),)
-        self.placeholders = set(links.get('placeholders', []))
-        self.not_yet = set(links.get('not_yet', []))
-        self.ignored_names = {n.lower() for n in links.get('ignored_names', [])}
-        self.known = links.get('known', [])
-        self.roots = [os.path.relpath(r) for r in links.get('roots', [root])]
-        self.name_dirs = tuple(os.path.relpath(d) + '/' for d in links.get('names', [root]))
-        self.bare_path = bare_path_pattern(links.get('section_words', ['section']))
-
-    def known_reason(self, path, line):
-        """The reason of the first "known" entry that covers this line, or None."""
-        for k in self.known:
-            if fnmatch.fnmatch(path, k['files']) and k.get('lines', '') in line:
-                return k.get('why', k['files'])
-        return None
+        self.roots = [os.path.relpath(r) for r in roots or [root]]
+        self.name_dirs = tuple(os.path.relpath(d) + '/' for d in names or [root])
+        self.bare_path = bare_path_pattern(section_words or ['section'])
 
 
-def repo_files(skip):
+def repo_files():
     result = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'],
                             capture_output=True, text=True)
     if result.returncode:
         sys.exit('check_links.py: run it from the root of a git repository')
     out = result.stdout.split('\n')
-    return [f for f in out if f and os.path.isfile(f) and not f.startswith(skip)]
+    return [f for f in out if f and os.path.isfile(f)]
 
 
 def slug(heading):
@@ -134,7 +120,7 @@ def section_found(section, target):
 def check_markdown_links(f, line, base, cfg):
     for m in MD_LINK.finditer(line):
         url = m.group(1)
-        if re.match(r'^[a-z]+:', url) or '<' in url or url in cfg.placeholders:
+        if re.match(r'^[a-z]+:', url) or '<' in url:
             continue
         path, _, anchor = url.partition('#')
         target = os.path.normpath(os.path.join(base, path)) if path else f
@@ -148,13 +134,11 @@ def check_bare_paths(line, base, by_name, docs, cfg):
     for m in cfg.bare_path.finditer(line):
         path, anchor, section = m.groups()
         around = line[max(0, m.start(1) - 2):m.start(1)] + line[m.end(1):m.end(1) + 2]
-        skip = path in cfg.placeholders | cfg.not_yet or '*' in path or '<' in path
-        if skip or '](' in around or around[1:2] == '>':
+        if '*' in path or '<' in path or '](' in around or around[1:2] == '>':
             continue
         targets = resolve(path, base, by_name, docs, cfg.roots)
         if not targets:
-            if path.lower() not in cfg.ignored_names:
-                yield path, 'missing path'
+            yield path, 'missing path'
             continue
         pages = [t for t in targets if t.endswith('.md')]
         if not pages:
@@ -194,30 +178,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--docs', help='the docs folder (default: docs, doc or documentation)')
+    parser.add_argument('--roots', nargs='+', metavar='DIR',
+                        help='folders where a bare path like area/page.md is also looked up '
+                             '(default: the docs folder)')
+    parser.add_argument('--names', nargs='+', metavar='DIR',
+                        help='folders whose files a bare name like page.md can mean '
+                             '(default: the docs folder)')
+    parser.add_argument('--section-words', nargs='+', metavar='WORD',
+                        help='words between a path and a quoted section name, in the languages '
+                             'of the docs (default: section)')
     args = parser.parse_args()
-    cfg = Config(docs_config.docs_root(args.docs))
-    files = repo_files(cfg.skip)
+    cfg = Config(docs_folder.docs_root(args.docs), args.roots, args.names, args.section_words)
+    files = repo_files()
     docs = [f for f in files if f.startswith(cfg.root + '/')]
     by_name = {}
     for d in (f for f in files if f.startswith(cfg.name_dirs)):
         by_name.setdefault(os.path.basename(d), []).append(d)
-    broken, known = [], {}
+    broken = []
     for f in (f for f in files if CHECKED.search(f)):
-        for n, line, ref, why in check_file(f, cfg, by_name, docs):
-            entry = f'{f}:{n}\t{ref}\t{why}'
-            reason = cfg.known_reason(f, line)
-            if reason:
-                known.setdefault(reason, []).append(entry)
-            else:
-                broken.append(entry)
+        for n, _, ref, why in check_file(f, cfg, by_name, docs):
+            broken.append(f'{f}:{n}\t{ref}\t{why}')
     for b in broken:
         print(b)
-    for reason, entries in known.items():
-        print(f'\nKnown: {reason} ({len(entries)}):')
-        for k in entries:
-            print('  ' + k)
-    total = sum(len(e) for e in known.values())
-    print(f'\n{len(broken)} broken, {total} known', file=sys.stderr)
+    print(f'\n{len(broken)} broken', file=sys.stderr)
     return 1 if broken else 0
 
 

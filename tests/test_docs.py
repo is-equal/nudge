@@ -1,5 +1,4 @@
 """Rules of the docs skill's scripts, checked on small projects in temporary folders."""
-import json
 import shutil
 import subprocess
 import sys
@@ -30,9 +29,6 @@ class DocsCase(unittest.TestCase):
         path.write_text(text, encoding='utf-8')
         return path
 
-    def config(self, data):
-        self.write('docs/.nudge-docs.json', json.dumps(data))
-
     def run_script(self, script, *args):
         return subprocess.run([sys.executable, str(SCRIPTS / script), *args], cwd=self.root,
                               capture_output=True, text=True)
@@ -53,18 +49,21 @@ class CheckLinksTest(DocsCase):
         self.assertIn('guide.md#setup\tmissing anchor', result.stdout)
         self.assertNotIn('guide.md#install', result.stdout)
 
-    def test_a_broken_reference_in_a_known_file_is_listed_apart(self):
+    def test_every_broken_reference_is_listed_with_no_exception(self):
         self.write('db/V1__init.sql', '-- See docs/schema.md section "Users".\n')
-        self.config({'links': {'known': [{'files': 'db/V*.sql', 'why': 'applied migrations'}]}})
+        self.write('docs/.nudge-docs.json', '{"links": {"known": [{"files": "db/V*.sql"}]}}')
         result = self.run_script('check_links.py')
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn('Known: applied migrations (1):', result.stdout)
-        self.assertIn('0 broken, 1 known', result.stderr)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('db/V1__init.sql:1\tdocs/schema.md\tmissing path', result.stdout)
+        self.assertIn('1 broken', result.stderr)
 
-    def test_a_page_not_written_yet_is_not_broken(self):
-        self.write('docs/index.md', 'The log will be docs/operations-log.md.\n')
-        self.config({'links': {'not_yet': ['docs/operations-log.md']}})
+    def test_section_words_in_another_language_are_a_flag(self):
+        self.write('docs/guide.md', '# Guia\n\n## Instalar\n')
+        self.write('src/main.py', '# docs/guide.md seção "Sumiu"\n')
         self.assertEqual(self.run_script('check_links.py').returncode, 0)
+        result = self.run_script('check_links.py', '--section-words', 'section', 'seção')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('missing section', result.stdout)
 
     def test_a_quoted_section_must_exist(self):
         self.write('docs/guide.md', '# Guide\n\n## Install\n')
@@ -115,11 +114,16 @@ class CheckSvgTest(DocsCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('FILE forbidden element <script>', result.stdout)
 
-    def test_the_config_sets_the_font(self):
+    def test_the_font_is_a_flag(self):
         svg = self.write('docs/diagrams/a.svg', GOOD_SVG.format(extra=''))
-        self.config({'svg': {'font_family': 'Hanken Grotesk'}})
-        result = self.run_script('check_svg.py', str(svg))
+        result = self.run_script('check_svg.py', '--font', 'Hanken Grotesk', str(svg))
         self.assertIn('FILE root font-family does not name Hanken Grotesk', result.stdout)
+
+    def test_a_width_check_can_be_turned_off(self):
+        svg = self.write('docs/a.svg', GOOD_SVG.format(extra='').replace('0 0 400 200', '0 0 2000 200'))
+        self.assertEqual(self.run_script('check_svg.py', str(svg)).returncode, 1)
+        result = self.run_script('check_svg.py', '--max-width', '0', str(svg))
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_two_diagrams_on_one_page_must_not_share_an_id(self):
         marker = '<defs><marker id="x-a"/></defs>'
@@ -193,11 +197,10 @@ class CountWordsTest(DocsCase):
         self.write('docs/page.md', '| a | b |\n|---|---|\n')
         self.assertEqual(self.counts('docs')[:2], [0, 2])
 
-    def test_the_config_names_the_source_sections(self):
+    def test_the_source_sections_are_a_flag(self):
         self.write('docs/page.md', self.PAGE.format(sources='Fontes'))
         self.assertEqual(self.counts('docs/page.md')[0], 6)
-        self.config({'count_words': {'source_sections': ['Fontes']}})
-        self.assertEqual(self.counts('docs')[0], 3)
+        self.assertEqual(self.counts('--sources', 'Fontes', '--', 'docs')[0], 3)
 
 
 class ImpactTest(DocsCase):
@@ -229,6 +232,13 @@ class ImpactTest(DocsCase):
         self.run_script('impact.py', '--out', str(out), '--terms', 'SyncEngine')
         report = (out / 'impact.md').read_text(encoding='utf-8')
         self.assertIn('| `docs/sync.md` | SyncEngine | SY1 |', report)
+
+    def test_a_generic_term_is_no_match(self):
+        self.write('docs/sync.md', '# Sync\n\nThe lojinha app sends the outbox.\n')
+        out = self.root / 'out'
+        args = ['impact.py', '--out', str(out), '--files', 'app/src/Lojinha.kt']
+        self.assertIn('1 pages', self.run_script(*args).stdout)
+        self.assertIn('0 pages', self.run_script(*args, '--generic', 'lojinha').stdout)
 
 
 if __name__ == '__main__':

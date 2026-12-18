@@ -2,11 +2,12 @@
 """Count the words of doc pages: prose, tables and the whole body.
 
 Run from the repository root:
-  python3 <skill>/scripts/count_words.py [--docs DIR] [--over N] [PAGE or FOLDER ...]
+  python3 <skill>/scripts/count_words.py [--docs DIR] [--over N] [--sources NAME ...]
+      [PAGE or FOLDER ...]
 A folder means every .md page under it; without arguments it counts the whole docs folder.
 Prose is the text outside the frontmatter, headings, tables, code blocks, image alt text and the
-source sections. The section "count_words" of <docs>/.nudge-docs.json names the source sections
-of the project's language (references/config.md). The project's docs conventions set the prose
+source sections. --sources names the source sections in the language of the docs (default:
+Sources, References, Further reading). The project's docs conventions set the prose
 budget; --over N lists only the pages with more prose than N.
 """
 import argparse
@@ -15,7 +16,7 @@ import os
 import re
 import sys
 
-import docs_config
+import docs_folder
 
 SOURCE_SECTIONS = ['Sources', 'References', 'Further reading']
 FENCE = re.compile(r'\s*(`{3,}|~{3,})')
@@ -69,10 +70,11 @@ def main():
     parser.add_argument('--docs', help='the docs folder (default: docs, doc or documentation)')
     parser.add_argument('--over', type=int, default=None,
                         help='list only pages with more prose words')
+    parser.add_argument('--sources', nargs='+', metavar='NAME', default=SOURCE_SECTIONS,
+                        help='headings of the source sections, which are not prose')
     args = parser.parse_args()
-    docs = docs_config.docs_root(args.docs)
-    names = docs_config.section(docs, 'count_words').get('source_sections', SOURCE_SECTIONS)
-    sources = tuple('## ' + n for n in names)
+    docs = docs_folder.docs_root(args.docs)
+    sources = tuple('## ' + n for n in args.sources)
     pages = []
     for arg in args.pages or [docs]:
         found = sorted(glob.glob(os.path.join(arg, '**', '*.md'), recursive=True))
