@@ -1,6 +1,8 @@
 package fsops_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -35,6 +37,7 @@ func equal(a, b []string) bool {
 }
 
 func TestListShowsOneLevelByDefaultAndSkipsGitAndNodeModules(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "a")
 	e.put("sub/b.txt", "b")
@@ -47,6 +50,7 @@ func TestListShowsOneLevelByDefaultAndSkipsGitAndNodeModules(t *testing.T) {
 }
 
 func TestListDepthPatternAndTypesFilterTheEntries(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.go", "a")
 	e.put("sub/b.go", "b")
@@ -63,6 +67,7 @@ func TestListDepthPatternAndTypesFilterTheEntries(t *testing.T) {
 }
 
 func TestListPagesWithACursorWithoutRepeatingEntries(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
 		e.put(n+".txt", n)
@@ -87,6 +92,7 @@ func TestListPagesWithACursorWithoutRepeatingEntries(t *testing.T) {
 }
 
 func TestMetadataReportsAMissingPathAsNotExistingInsteadOfAnError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "abc")
 	r := e.c.Call("filesystem_get_metadata", map[string]any{"paths": []any{"a.txt", "missing.txt"}, "include_sha256": true})
@@ -104,5 +110,23 @@ func TestMetadataReportsAMissingPathAsNotExistingInsteadOfAnError(t *testing.T) 
 	}
 	if d.Items[1].Exists {
 		t.Fatalf("a missing path must have exists false: %+v", d.Items[1])
+	}
+}
+
+func TestUnreadableEntriesAreReportedAsWarnings(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root can read everything")
+	}
+	e := newEnv(t)
+	e.put("ok.txt", "x")
+	e.put("locked/f.txt", "x")
+	locked := filepath.Join(e.root, "locked")
+	os.Chmod(locked, 0)
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	l := e.c.Call("filesystem_list_directory", map[string]any{"depth": 2})
+	s := e.c.Call("filesystem_search", map[string]any{"mode": "text", "query": "x"})
+	if len(l.Warnings) == 0 || len(s.Warnings) == 0 {
+		t.Fatalf("want warnings: list=%v search=%v", l.Warnings, s.Warnings)
 	}
 }

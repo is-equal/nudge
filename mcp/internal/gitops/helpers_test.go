@@ -3,10 +3,12 @@ package gitops_test
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +27,6 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	defer os.RemoveAll(home)
 	isolatedHome = home
 	global := filepath.Join(home, "gitconfig")
 	config := "[init]\n\tdefaultBranch = main\n[user]\n\tname = Test User\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
@@ -42,7 +43,9 @@ func TestMain(m *testing.M) {
 	for _, v := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} {
 		os.Unsetenv(v)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
 }
 
 // isolate returns the isolated home of the test process.
@@ -128,20 +131,82 @@ func commitFile(t *testing.T, dir, name, content, message string) string {
 	return git(t, dir, "rev-parse", "HEAD")
 }
 
-// newRepo makes an empty repository; seededRepo adds one commit.
+// newRepo makes an empty repository; seededRepo adds one commit. Both copy a repository that is
+// made once per test process, because making one costs several git processes and most tests need
+// one.
 func newRepo(t *testing.T) string {
 	t.Helper()
-	isolate(t)
-	dir := realPath(t, t.TempDir())
-	git(t, dir, "init", "-q")
-	return dir
+	return copyOf(t, "empty", func(dir string) {
+		gitIn(dir, "init", "-q")
+	})
 }
 
 func seededRepo(t *testing.T) string {
 	t.Helper()
-	dir := newRepo(t)
-	commitFile(t, dir, "a.txt", "one\ntwo\nthree\n", "feat: add a")
-	return dir
+	return copyOf(t, "seeded", func(dir string) {
+		gitIn(dir, "init", "-q")
+		if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\ntwo\nthree\n"), 0o644); err != nil {
+			panic(err)
+		}
+		gitIn(dir, "add", "--", "a.txt")
+		gitIn(dir, "commit", "-q", "-m", "feat: add a")
+	})
+}
+
+var (
+	templateMu sync.Mutex
+	templates  = map[string]string{}
+)
+
+// copyOf returns a new copy of the repository that build makes the first time that it is asked for.
+func copyOf(t *testing.T, name string, build func(dir string)) string {
+	t.Helper()
+	isolate(t)
+	templateMu.Lock()
+	src, done := templates[name]
+	if !done {
+		src = filepath.Join(isolatedHome, "template-"+name)
+		if err := os.Mkdir(src, 0o755); err != nil {
+			templateMu.Unlock()
+			t.Fatal(err)
+		}
+		build(src)
+		templates[name] = src
+	}
+	templateMu.Unlock()
+	dst := realPath(t, t.TempDir())
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		to := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.MkdirAll(to, info.Mode().Perm())
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, data, info.Mode().Perm())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+// gitIn runs git while a template is built, where there is no test to fail.
+func gitIn(dir string, args ...string) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("git %s: %v\n%s", strings.Join(args, " "), err, out))
+	}
 }
 
 // withRemote adds a bare repository as origin and pushes main to it.
@@ -228,4 +293,13 @@ func smallResponses(t *testing.T, roots ...string) *mcptest.Client {
 	cfg := mcptest.Config("git-mcp", roots...)
 	cfg.MaxResponseBytes = 4096
 	return connectWith(t, cfg, gitops.Options{})
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

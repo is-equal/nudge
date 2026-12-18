@@ -11,6 +11,7 @@ import (
 )
 
 func TestWriteWithMustNotExistFailsOnAnExistingFileAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "keep")
 	r, d := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "new", "must_not_exist", true)))
@@ -26,6 +27,7 @@ func TestWriteWithMustNotExistFailsOnAnExistingFileAndKeepsIt(t *testing.T) {
 }
 
 func TestMoreChangesThanMaxBatchAreRefusedWithLimitExceeded(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{MaxBatch: 2}))
 	r, _ := e.apply(changes(ch("op", "mkdir", "path", "a"), ch("op", "mkdir", "path", "b"), ch("op", "mkdir", "path", "c")))
 	if r.Success || !r.HasError(contract.LimitExceeded) || e.exists("a") {
@@ -37,6 +39,7 @@ func TestMoreChangesThanMaxBatchAreRefusedWithLimitExceeded(t *testing.T) {
 }
 
 func TestWriteOverMaxFileBytesIsRefusedWithLimitExceeded(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{MaxFileBytes: 10}))
 	r, _ := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "12345678901")))
 	if r.Success || !r.HasError(contract.LimitExceeded) || e.exists("a.txt") {
@@ -48,6 +51,7 @@ func TestWriteOverMaxFileBytesIsRefusedWithLimitExceeded(t *testing.T) {
 }
 
 func TestEditOfABinaryFileIsRefusedWithUnsupportedContent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("blob.bin", "ab\x00cd")
 	r, _ := e.apply(changes(ch("op", "edit", "path", "blob.bin", "edits", edits("ab", "xy"))))
@@ -57,6 +61,7 @@ func TestEditOfABinaryFileIsRefusedWithUnsupportedContent(t *testing.T) {
 }
 
 func TestDiffOfIdenticalFilesSaysIdenticalWithBothHashes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "same\n")
 	e.put("b.txt", "same\n")
@@ -75,6 +80,7 @@ func TestDiffOfIdenticalFilesSaysIdenticalWithBothHashes(t *testing.T) {
 }
 
 func TestMetadataOfADirectoryAndOfASymlinkGivesTheirTypeAndTarget(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("real.txt", "r")
 	dir := filepath.Join(e.root, "sub")
@@ -108,6 +114,7 @@ func TestMetadataOfADirectoryAndOfASymlinkGivesTheirTypeAndTarget(t *testing.T) 
 }
 
 func TestListingADirectoryThatDoesNotExistFailsWithResourceNotFound(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.c.Call("filesystem_list_directory", map[string]any{"path": "nope"})
 	if r.Success || !r.HasError(contract.ResourceNotFound) || r.Errors[0].Target != "nope" {
@@ -121,6 +128,7 @@ func TestListingADirectoryThatDoesNotExistFailsWithResourceNotFound(t *testing.T
 }
 
 func TestMoreItemsThanMaxBatchInAReadAreRefusedWithLimitExceeded(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{MaxBatch: 2}))
 	e.put("a.txt", "a")
 	r := e.c.Call("filesystem_read_files", map[string]any{"items": []any{ch("path", "a.txt"), ch("path", "a.txt"), ch("path", "a.txt")}})

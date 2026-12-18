@@ -125,3 +125,22 @@ func TestStashMadeInALinkedWorktreeIsListedAndWarnsInTheMainOne(t *testing.T) {
 		t.Fatalf("warnings = %v", r.Warnings)
 	}
 }
+
+func TestPoppingAStashDropsTheStashThatWasAppliedEvenIfAnotherWasPushedAfterTheLookup(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	c := connect(t, dir)
+	write(t, dir, "a.txt", "first\n")
+	git(t, dir, "stash", "push", "-q", "-m", "first")
+	write(t, dir, "a.txt", "second\n")
+	git(t, dir, "stash", "push", "-q", "-m", "second")
+	// stash@{1} is "first". Pop it: "second" must remain.
+	ok(t, c, "git_apply_stash", args{"stash": "stash@{1}", "pop": true})
+	list := git(t, dir, "stash", "list")
+	if strings.Contains(list, "first") || !strings.Contains(list, "second") {
+		t.Fatalf("stash list after the pop:\n%s", list)
+	}
+	if got := git(t, dir, "show", "HEAD:a.txt"); got != "one\ntwo\nthree" {
+		t.Fatalf("HEAD changed: %q", got)
+	}
+}

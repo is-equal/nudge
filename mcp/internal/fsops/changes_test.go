@@ -2,6 +2,8 @@ package fsops_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -17,6 +19,7 @@ func edits(old, new string, all ...bool) []any {
 }
 
 func TestEditReplacesATextThatOccursOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "alpha\r\nbeta\r\ngamma")
 	r, d := e.apply(changes(ch("op", "edit", "path", "a.txt", "edits", edits("beta", "BETA"))))
@@ -26,6 +29,7 @@ func TestEditReplacesATextThatOccursOnce(t *testing.T) {
 }
 
 func TestEditWithMultilineTextKeepsCRLF(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\r\ntwo\r\nthree\r\n")
 	r, _ := e.apply(changes(ch("op", "edit", "path", "a.txt", "edits", edits("one\ntwo", "1\n2"))))
@@ -35,6 +39,7 @@ func TestEditWithMultilineTextKeepsCRLF(t *testing.T) {
 }
 
 func TestEditFailsWhenTheTextIsMissingOrAmbiguous(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "x y x\n")
 	r, _ := e.apply(changes(ch("op", "edit", "path", "a.txt", "edits", edits("zzz", "q"))))
@@ -52,6 +57,7 @@ func TestEditFailsWhenTheTextIsMissingOrAmbiguous(t *testing.T) {
 }
 
 func TestChangeWithAWrongExpectedHashFailsAndLeavesTheFile(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r, _ := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("other\n"))))
@@ -65,6 +71,7 @@ func TestChangeWithAWrongExpectedHashFailsAndLeavesTheFile(t *testing.T) {
 }
 
 func TestAFieldThatDoesNotBelongToTheOpIsRejectedWithTheChangeIndex(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r, _ := e.apply(changes(ch("op", "mkdir", "path", "d"), ch("op", "write", "path", "x", "content", "c", "to", "y")))
 	if r.Success || !r.HasError(contract.InvalidArgument) || e.exists("d") {
@@ -76,6 +83,7 @@ func TestAFieldThatDoesNotBelongToTheOpIsRejectedWithTheChangeIndex(t *testing.T
 }
 
 func TestPreviewWritesNothingAndReportsEveryChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\ntwo\n")
 	e.put("old/x.txt", "x")
@@ -116,6 +124,7 @@ func TestPreviewWritesNothingAndReportsEveryChange(t *testing.T) {
 }
 
 func TestPreviewSeesTheEffectOfEarlierChangesInTheSameBatch(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.c.Call("filesystem_preview_changes", changes(
 		ch("op", "write", "path", "a.txt", "content", "hello\n"),
@@ -130,6 +139,7 @@ func TestPreviewSeesTheEffectOfEarlierChangesInTheSameBatch(t *testing.T) {
 }
 
 func TestApplyWithAnOldStateTokenFailsBeforeAnyChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	p := e.c.Call("filesystem_preview_changes", changes(ch("op", "write", "path", "a.txt", "content", "two\n")))
@@ -146,6 +156,7 @@ func TestApplyWithAnOldStateTokenFailsBeforeAnyChange(t *testing.T) {
 }
 
 func TestApplyWithTheCurrentStateTokenSucceeds(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	args := changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("one\n")))
@@ -159,6 +170,7 @@ func TestApplyWithTheCurrentStateTokenSucceeds(t *testing.T) {
 }
 
 func TestAllOrNothingRollsBackWhenALaterChangeIsRefusedByPolicy(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	e.put("keep/k.txt", "k")
@@ -178,6 +190,7 @@ func TestAllOrNothingRollsBackWhenALaterChangeIsRefusedByPolicy(t *testing.T) {
 }
 
 func TestAllOrNothingRollbackRestoresWrittenFilesAndRemovesCreatedOnes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	before := snapshot(t, e.root)
@@ -198,6 +211,7 @@ func TestAllOrNothingRollbackRestoresWrittenFilesAndRemovesCreatedOnes(t *testin
 }
 
 func TestIndependentModeKeepsTheGoodChangesAndReportsEachFailure(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r, d := e.apply(map[string]any{"mode": "independent", "changes": []any{
@@ -217,6 +231,7 @@ func TestIndependentModeKeepsTheGoodChangesAndReportsEachFailure(t *testing.T) {
 }
 
 func TestMoveAndCopyRefuseToReplaceATargetUnlessOverwriteIsSet(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A")
 	e.put("b.txt", "B")
@@ -236,6 +251,7 @@ func TestMoveAndCopyRefuseToReplaceATargetUnlessOverwriteIsSet(t *testing.T) {
 }
 
 func TestCopyOfADirectoryNeedsRecursiveAndMoveRenamesIt(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("src/a.txt", "A")
 	e.put("src/sub/b.txt", "B")
@@ -251,6 +267,7 @@ func TestCopyOfADirectoryNeedsRecursiveAndMoveRenamesIt(t *testing.T) {
 }
 
 func TestDeletingADirectoryWithItsContentNeedsTheDestructiveFlag(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("dir/a.txt", "A")
 	r, _ := e.apply(changes(ch("op", "delete", "path", "dir", "recursive", true)))
@@ -266,6 +283,7 @@ func TestDeletingADirectoryWithItsContentNeedsTheDestructiveFlag(t *testing.T) {
 }
 
 func TestRecursiveDeleteWorksWithTheFlagAndCanBeRestored(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withConfig(allowDestructive))
 	e.put("dir/a.txt", "A")
 	e.put("dir/sub/b.txt", "B")
@@ -279,6 +297,7 @@ func TestRecursiveDeleteWorksWithTheFlagAndCanBeRestored(t *testing.T) {
 }
 
 func TestTwoApplyCallsWithTheSameExpectedHashLetExactlyOneSucceed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "start\n")
 	var wg sync.WaitGroup
@@ -303,5 +322,43 @@ func TestTwoApplyCallsWithTheSameExpectedHashLetExactlyOneSucceed(t *testing.T) 
 	}
 	if got := e.get("a.txt"); got != "first\n" && got != "second\n" {
 		t.Fatalf("unexpected content %q", got)
+	}
+}
+
+func TestRollbackAfterMovingADirectoryWithARelativeSymlinkLosesNothing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("dir/a.txt", "A")
+	e.put("shared/s.txt", "S")
+	e.link("dir/up", "../shared")
+	before := snapshot(t, e.root)
+	r, d := e.apply(changes(
+		ch("op", "move", "path", "dir", "to", "dir2"),
+		ch("op", "edit", "path", "missing.txt", "edits", edits("a", "b")),
+	))
+	if r.Success || !d.RolledBack {
+		t.Fatalf("want a rollback: %+v %+v", r.Errors, d)
+	}
+	if snapshot(t, e.root) != before {
+		t.Fatalf("the rollback lost data:\n%s\n---\n%s", before, snapshot(t, e.root))
+	}
+}
+
+func TestReplacingAFileWithADirectoryInOneBatchWorksAndRollsBack(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a", "file")
+	before := snapshot(t, e.root)
+	r, _ := e.apply(changes(ch("op", "delete", "path", "a"), ch("op", "mkdir", "path", "a/b")))
+	if !r.Success || !e.exists("a/b") {
+		t.Fatalf("a valid plan must not fail in the backup: %+v", r.Errors)
+	}
+	e.put("z.txt", "z")
+	os.RemoveAll(filepath.Join(e.root, "a"))
+	e.put("a", "file")
+	before = snapshot(t, e.root)
+	r, d := e.apply(changes(ch("op", "delete", "path", "a"), ch("op", "mkdir", "path", "a/b"), ch("op", "move", "path", "missing", "to", "m")))
+	if r.Success || !d.RolledBack || snapshot(t, e.root) != before {
+		t.Fatalf("the rollback must bring the file back: %+v %+v", r.Errors, d)
 	}
 }

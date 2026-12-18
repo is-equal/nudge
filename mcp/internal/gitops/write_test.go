@@ -1,6 +1,7 @@
 package gitops_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -393,5 +394,21 @@ func TestAddingAWorktreeForAnExistingBranchAndDetached(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("want a detached worktree at trees/d: %+v", d.Worktrees)
+	}
+}
+
+func TestTagSigningWithoutAMessageIsRefusedInsteadOfOpeningAnEditor(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	marker := filepath.Join(t.TempDir(), "editor-ran")
+	editor := filepath.Join(t.TempDir(), "editor")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "config", "core.editor", editor)
+	git(t, dir, "config", "tag.gpgSign", "true")
+	wantCode(t, connect(t, dir).Call("git_create_tag", args{"name": "v1"}), contract.InvalidArgument)
+	if fileExists(marker) {
+		t.Fatal("the editor must never open")
 	}
 }

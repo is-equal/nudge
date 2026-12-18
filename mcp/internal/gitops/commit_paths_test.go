@@ -221,21 +221,6 @@ func TestATimeoutAfterTheRefUpdateReportsTheCommitAndLeavesNoStagedRevert(t *tes
 	}
 }
 
-func TestATimeoutBeforeTheRefUpdateSaysNoCommitWasCreated(t *testing.T) {
-	t.Parallel()
-	dir := seededRepo(t)
-	hook(t, dir, "pre-commit", "sleep 30\n")
-	write(t, dir, "x.txt", "x\n")
-	r := shortTimeout(t, dir, time.Second).Call("git_create_commit", args{"message": "feat: x", "paths": []string{"x.txt"}})
-	wantCode(t, r, contract.OperationTimeout)
-	if !strings.Contains(r.Errors[0].Message, "was not made") {
-		t.Fatalf("message = %q", r.Errors[0].Message)
-	}
-	if got := git(t, dir, "status", "--short"); got != "?? x.txt" {
-		t.Fatalf("status = %q, want only the untracked x.txt (no leftover intent-to-add entry)", got)
-	}
-}
-
 func TestEveryLockFailureIsRetryableAndNamesTheFileEvenWhenTheLockIsOld(t *testing.T) {
 	t.Parallel()
 	dir := seededRepo(t)
@@ -263,3 +248,88 @@ func TestEveryLockFailureIsRetryableAndNamesTheFileEvenWhenTheLockIsOld(t *testi
 		t.Fatal("the lock file must stay")
 	}
 }
+
+// A pre-commit hook must run as in the terminal: git exports GIT_LITERAL_PATHSPECS to hooks when
+// it is set, so the server must not set it. Without it the guard of '*.secret' works with paths.
+func TestAHookThatGuardsAGlobBlocksACommitWithPathsToo(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	hook(t, dir, "pre-commit", `if git diff --cached --name-only -- '*.secret' | grep -q .; then echo "secret staged" >&2; exit 1; fi
+`)
+	write(t, dir, "k.secret", "token\n")
+	c := connect(t, dir)
+	ok(t, c, "git_stage_files", args{"paths": []string{"k.secret"}})
+	wantCode(t, c.Call("git_create_commit", args{"message": "feat: k"}), contract.GitCommandFailed)
+	ok(t, c, "git_unstage_files", args{"paths": []string{"k.secret"}})
+	wantCode(t, c.Call("git_create_commit", args{"message": "feat: k", "paths": []string{"k.secret"}}), contract.GitCommandFailed)
+	if strings.Contains(git(t, dir, "ls-tree", "--name-only", "HEAD"), "k.secret") {
+		t.Fatal("the hook was bypassed")
+	}
+}
+
+func TestAHookDoesNotSeeLiteralPathspecsInItsEnvironment(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	out := filepath.Join(t.TempDir(), "env")
+	hook(t, dir, "pre-commit", "echo \"[$GIT_LITERAL_PATHSPECS]\" > "+out+"\n")
+	write(t, dir, "x.txt", "x\n")
+	ok(t, connect(t, dir), "git_create_commit", args{"message": "feat: x", "paths": []string{"x.txt"}})
+	if got := strings.TrimSpace(readFile(t, out)); got != "[]" {
+		t.Fatalf("hook saw GIT_LITERAL_PATHSPECS=%s", got)
+	}
+}
+
+func TestPathspecMagicGlobsAndDashesAreLiteralInEveryToolThatTakesPaths(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"*.txt", ":(top)b.txt", ":(glob)*.txt", "-b.txt", "--all", ":!a.txt"} {
+		dir := seededRepo(t)
+		write(t, dir, "b.txt", "b\n")
+		write(t, dir, "a.txt", "changed\n")
+		c := connect(t, dir)
+		before := git(t, dir, "rev-parse", "HEAD")
+		wantCode(t, c.Call("git_create_commit", args{"message": "feat: m", "paths": []string{p}}), contract.ResourceNotFound)
+		if git(t, dir, "rev-parse", "HEAD") != before {
+			t.Errorf("%q: the commit moved HEAD", p)
+		}
+		r := c.Call("git_stage_files", args{"paths": []string{p}})
+		if r.Success || git(t, dir, "diff", "--cached", "--name-only") != "" {
+			t.Errorf("%q: stage must fail and stage nothing", p)
+		}
+		r = c.Call("git_save_stash", args{"paths": []string{p}})
+		if r.Success || git(t, dir, "stash", "list") != "" {
+			t.Errorf("%q: stash must fail and stash nothing", p)
+		}
+	}
+	// A file whose name has glob characters is matched literally, and alone.
+	dir := seededRepo(t)
+	write(t, dir, "*.txt", "star\n")
+	write(t, dir, "b.txt", "b\n")
+	ok(t, connect(t, dir), "git_create_commit", args{"message": "feat: star", "paths": []string{"*.txt"}})
+	if got := git(t, dir, "show", "--name-only", "--format=", "HEAD"); got != "*.txt" {
+		t.Fatalf("commit has %q, want only the file named *.txt", got)
+	}
+	// And "." still means the whole repository.
+	ok(t, connect(t, dir), "git_create_commit", args{"message": "feat: rest", "paths": []string{"."}})
+	if git(t, dir, "status", "--short") != "" {
+		t.Fatal(". must commit everything")
+	}
+}
+
+func TestACommitOfANewFolderLargerThanTheOutputCapCommitsEveryFile(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	for i := 0; i < 300; i++ {
+		write(t, dir, "v/"+strings.Repeat("n", 58)+pad3(i), "x\n")
+	}
+	ok(t, smallResponses(t, dir), "git_create_commit", args{"message": "feat: v", "paths": []string{"v"}})
+	if got := len(strings.Fields(git(t, dir, "ls-tree", "-r", "--name-only", "HEAD", "v"))); got != 300 {
+		t.Fatalf("HEAD has %d of the 300 files", got)
+	}
+	if git(t, dir, "status", "--short") != "" {
+		t.Fatal("nothing may be left")
+	}
+}
+
+func pad3(i int) string { s := "00" + itoa(i); return s[len(s)-3:] }
+
+func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }

@@ -8,6 +8,7 @@ import (
 )
 
 func TestReadingToolsRefuseAnyPathInsideDotGitAndPointToGitMCP(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put(".git/config", "[remote]\n\turl = https://token@example.com/x.git\n")
 	e.put("ok.txt", "ok\n")
@@ -32,6 +33,7 @@ func TestReadingToolsRefuseAnyPathInsideDotGitAndPointToGitMCP(t *testing.T) {
 }
 
 func TestListAndSearchNeverEnterDotGitEvenWhenExcludeDirsLeavesItOut(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put(".git/config", "needle token\n")
 	e.put("a.txt", "needle\n")

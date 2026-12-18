@@ -8,6 +8,7 @@ import (
 )
 
 func TestPathsOutsideTheRootAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("ok.txt", "fine")
 	for name, p := range map[string]string{
@@ -25,6 +26,7 @@ func TestPathsOutsideTheRootAreRefused(t *testing.T) {
 }
 
 func TestPathWithANulByteIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.c.Call("filesystem_read_files", map[string]any{"items": []any{ch("path", "a\x00b")}})
 	if r.Success || !r.HasError(contract.InvalidPath) {
@@ -33,6 +35,7 @@ func TestPathWithANulByteIsRefused(t *testing.T) {
 }
 
 func TestSymlinkToAFileOutsideIsNotReadOrWritten(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	secret := filepath.Join(e.outside, "secret.txt")
 	if err := writeFile(secret, "outside data"); err != nil {
@@ -53,6 +56,7 @@ func TestSymlinkToAFileOutsideIsNotReadOrWritten(t *testing.T) {
 }
 
 func TestSymlinkToADirectoryOutsideIsNotListedWrittenOrSearched(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if err := writeFile(filepath.Join(e.outside, "hidden.txt"), "needle outside"); err != nil {
 		t.Fatal(err)
@@ -84,6 +88,7 @@ func TestSymlinkToADirectoryOutsideIsNotListedWrittenOrSearched(t *testing.T) {
 }
 
 func TestSymlinkInsideTheRootCanBeRead(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("real.txt", "inside\n")
 	e.link("alias.txt", "real.txt")

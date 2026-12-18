@@ -527,3 +527,95 @@ func TestConflictBlocksCarryTheBaseWithTheDiff3Style(t *testing.T) {
 		t.Fatalf("unexpected block: %+v", b)
 	}
 }
+
+func TestRecoveryAcceptsOnlyAFullShaAndRechecksTheBranch(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	lost := commitFile(t, dir, "lost.txt", "x", "feat: lost")
+	git(t, dir, "reset", "-q", "--hard", "HEAD~1")
+	c := connect(t, dir)
+	token := field[string](t, ok(t, c, "git_preview_recovery", args{}), "state_token")
+	wantCode(t, c.Call("git_execute_recovery", args{"target": "HEAD@{1}", "action": "create_branch", "branch_name": "r", "state_token": token}), contract.InvalidArgument)
+	git(t, dir, "switch", "-q", "-c", "other")
+	wantCode(t, c.Call("git_execute_recovery", args{"target": lost, "action": "create_branch", "branch_name": "r", "state_token": token}), contract.ConcurrentModification)
+}
+
+func atDate(t *testing.T, day string) {
+	t.Helper()
+	t.Setenv("GIT_AUTHOR_DATE", "2020-01-"+day+"T12:00:00Z")
+	t.Setenv("GIT_COMMITTER_DATE", "2020-01-"+day+"T12:00:00Z")
+}
+
+func TestRebaseGateSeesAPublishedCommitInTheMiddleOfTheRange(t *testing.T) {
+	dir := seededRepo(t)
+	withRemote(t, dir)
+	git(t, dir, "switch", "-q", "-c", "side")
+	atDate(t, "02")
+	commitFile(t, dir, "s.txt", "s", "feat: s")
+	git(t, dir, "push", "-q", "origin", "side")
+	git(t, dir, "switch", "-q", "main")
+	git(t, dir, "switch", "-q", "-c", "topic")
+	atDate(t, "01")
+	commitFile(t, dir, "t1.txt", "1", "feat: t1")
+	atDate(t, "03")
+	git(t, dir, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+	git(t, dir, "switch", "-q", "main")
+	commitFile(t, dir, "m.txt", "m", "feat: m")
+	git(t, dir, "switch", "-q", "topic")
+	pr := ok(t, connect(t, dir), "git_preview_rebase", args{"onto": "main"})
+	if !field[bool](t, pr, "published") {
+		t.Fatalf("a published commit in the range must be seen: %s", pr.Data)
+	}
+}
+
+func TestMergePreviewOfALargeBranchIsBoundedWithExactTotalsAndStillExecutes(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "switch", "-q", "-c", "big")
+	commitMany(t, dir, 300)
+	git(t, dir, "switch", "-q", "main")
+	commitFile(t, dir, "m.txt", "m", "feat: m")
+	c := smallResponses(t, dir)
+	pr := ok(t, c, "git_preview_merge", args{"source": "big"})
+	var d struct {
+		Commits      []any
+		CommitsTotal int    `json:"commits_total"`
+		CommitsCut   bool   `json:"commits_truncated"`
+		StateToken   string `json:"state_token"`
+	}
+	pr.DataInto(t, &d)
+	if d.CommitsTotal != 300 || !d.CommitsCut || len(d.Commits) == 0 || len(d.Commits) >= 300 {
+		t.Fatalf("want a bounded list with the exact total: %d listed, total %d", len(d.Commits), d.CommitsTotal)
+	}
+	ok(t, c, "git_execute_merge", args{"source": "big", "state_token": d.StateToken})
+}
+
+func TestRebasePreviewOfALargeBranchIsBoundedWithAnExactTotal(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "switch", "-q", "-c", "big")
+	commitMany(t, dir, 300)
+	git(t, dir, "switch", "-q", "main")
+	commitFile(t, dir, "m.txt", "m", "feat: m")
+	git(t, dir, "switch", "-q", "big")
+	pr := ok(t, smallResponses(t, dir), "git_preview_rebase", args{"onto": "main"})
+	if total := field[float64](t, pr, "commits_total"); total != 300 || !field[bool](t, pr, "commits_truncated") {
+		t.Fatalf("want total 300 and truncated: %s", pr.Data)
+	}
+}
+
+func TestMergePreviewWorksWhenTheRepositoryPathHasColonAndSpaces(t *testing.T) {
+	t.Parallel()
+	base := realPath(t, t.TempDir())
+	dir := filepath.Join(base, "my:proj with space")
+	git(t, base, "init", "-q", "-b", "main", dir)
+	commitFile(t, dir, "a.txt", "a\n", "init")
+	git(t, dir, "checkout", "-q", "-b", "side")
+	commitFile(t, dir, "b.txt", "b\n", "side")
+	git(t, dir, "checkout", "-q", "main")
+	commitFile(t, dir, "c.txt", "c\n", "main")
+	r := ok(t, connect(t, dir), "git_preview_merge", args{"source": "side"})
+	if field[bool](t, r, "can_fast_forward") {
+		t.Fatal("diverged branches cannot fast-forward")
+	}
+}

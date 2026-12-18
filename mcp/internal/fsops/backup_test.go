@@ -1,6 +1,7 @@
 package fsops_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 )
 
 func TestBackupAndRestoreRoundTripWithAnUndoBackup(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("dir/a.txt", "A1")
 	e.put("dir/sub/b.txt", "B1")
@@ -44,6 +46,7 @@ func TestBackupAndRestoreRoundTripWithAnUndoBackup(t *testing.T) {
 }
 
 func TestRestoreCanTakeAPartOfTheBackup(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
 	e.put("b.txt", "B1")
@@ -58,6 +61,7 @@ func TestRestoreCanTakeAPartOfTheBackup(t *testing.T) {
 }
 
 func TestApplyBackupLetsThePersonUndoTheWholeCall(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	_, d := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("one\n")), ch("op", "write", "path", "n/new.txt", "content", "n")))
@@ -70,6 +74,7 @@ func TestApplyBackupLetsThePersonUndoTheWholeCall(t *testing.T) {
 }
 
 func TestRestoreRejectsAManifestWithAPathOutsideTheRoot(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
 	id := decode[struct {
@@ -96,6 +101,7 @@ func TestRestoreRejectsAManifestWithAPathOutsideTheRoot(t *testing.T) {
 }
 
 func TestRestoreRejectsAStoredFileThatDoesNotMatchItsHash(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "A1")
 	id := decode[struct {
@@ -111,6 +117,7 @@ func TestRestoreRejectsAStoredFileThatDoesNotMatchItsHash(t *testing.T) {
 }
 
 func TestListBackupsShowsTheNewestFirstAndKeepsOnlyTheConfiguredNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2, BackupMaxAge: time.Nanosecond}))
 	e.put("a.txt", "A")
 	var ids []string
@@ -135,6 +142,7 @@ func TestListBackupsShowsTheNewestFirstAndKeepsOnlyTheConfiguredNumber(t *testin
 }
 
 func TestBackupOfAPathOutsideTheRootIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"../outside"}})
 	if r.Success || !r.HasError(contract.PathNotAllowed) {
@@ -143,6 +151,7 @@ func TestBackupOfAPathOutsideTheRootIsRefused(t *testing.T) {
 }
 
 func TestReadProfileListsOnlyTheReadOnlyTools(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withConfig(func(c *contract.Config) { c.Profile = "read" }))
 	var names []string
 	for _, tool := range e.c.Tools() {
@@ -163,6 +172,7 @@ func TestReadProfileListsOnlyTheReadOnlyTools(t *testing.T) {
 }
 
 func TestTheWriteProfileListsTenToolsAndMarksTheDestructiveOnes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	destructive := map[string]bool{}
 	for _, tool := range e.c.Tools() {
@@ -172,5 +182,29 @@ func TestTheWriteProfileListsTenToolsAndMarksTheDestructiveOnes(t *testing.T) {
 	}
 	if len(e.c.Tools()) != 10 || !destructive["filesystem_apply_changes"] || !destructive["filesystem_restore_backup"] || len(destructive) != 2 {
 		t.Fatalf("tools=%d destructive=%v", len(e.c.Tools()), destructive)
+	}
+}
+
+func TestRestoreWritesOnlyPermissionBitsFromAManifest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a.txt", "A1")
+	id := decode[struct {
+		ID string `json:"backup_id"`
+	}](t, e.c.Call("filesystem_create_backup", map[string]any{"paths": []any{"a.txt"}})).ID
+	manifest := filepath.Join(e.backupDir(), id, "manifest.json")
+	body, _ := os.ReadFile(manifest)
+	mode := fmt.Sprint(uint32(os.ModeSetuid | 0o755))
+	tampered := strings.Replace(string(body), `"mode": 420`, `"mode": `+mode, 1)
+	if tampered == string(body) {
+		t.Fatalf("manifest has no mode to tamper: %s", body)
+	}
+	os.WriteFile(manifest, []byte(tampered), 0o600)
+	e.put("a.txt", "A2")
+	if r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": id}); !r.Success {
+		t.Fatalf("%+v", r.Errors)
+	}
+	if st, _ := os.Stat(filepath.Join(e.root, "a.txt")); st.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+		t.Fatalf("restore set special mode bits: %v", st.Mode())
 	}
 }

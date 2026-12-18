@@ -1,6 +1,7 @@
 package fsops_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ type noted struct {
 }
 
 func TestWriteOverAnExistingFileNeedsTheHashOfWhatTheAgentRead(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r, _ := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "two\n")))
@@ -34,6 +36,7 @@ func TestWriteOverAnExistingFileNeedsTheHashOfWhatTheAgentRead(t *testing.T) {
 }
 
 func TestWriteThatCreatesANewFileNeedsNoHash(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r, _ := e.apply(changes(ch("op", "write", "path", "new.txt", "content", "x\n")))
 	if !r.Success || e.get("new.txt") != "x\n" {
@@ -42,6 +45,7 @@ func TestWriteThatCreatesANewFileNeedsNoHash(t *testing.T) {
 }
 
 func TestPreviewShowsThatAnOverwriteWithoutHashWouldFail(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r := e.c.Call("filesystem_preview_changes", changes(ch("op", "write", "path", "a.txt", "content", "two\n")))
@@ -51,6 +55,7 @@ func TestPreviewShowsThatAnOverwriteWithoutHashWouldFail(t *testing.T) {
 }
 
 func TestRetryOfAWriteAfterALostResponseReportsUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	call := changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("one\n")))
@@ -65,6 +70,7 @@ func TestRetryOfAWriteAfterALostResponseReportsUnchanged(t *testing.T) {
 }
 
 func TestRetryOfAnEditAndOfAPatchReportsUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "alpha\nbeta\ngamma\n")
 	edit := changes(ch("op", "edit", "path", "a.txt", "edits", edits("beta", "BETA"), "expected_sha256", sum("alpha\nbeta\ngamma\n")))
@@ -83,10 +89,39 @@ func TestRetryOfAnEditAndOfAPatchReportsUnchanged(t *testing.T) {
 }
 
 func TestEditWhoseTextIsNowAbsentAndWhoseResultIsNotThereStillFails(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "something else\n")
 	r, _ := e.apply(changes(ch("op", "edit", "path", "a.txt", "edits", edits("beta", "BETA"), "expected_sha256", sum("alpha beta\n"))))
 	if r.Success || !r.HasError(contract.ContentMismatch) || e.get("a.txt") != "something else\n" {
 		t.Fatalf("want CONTENT_MISMATCH: %+v", r.Errors)
+	}
+}
+
+func TestEditIsNotUnchangedWhenAnotherWriterChangedTheTextTheEditMeantToRemove(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	orig := "if ok {\n  debug()\n  run()\n}\nrun()\n"
+	other := "if ok {\n  trace()\n  run()\n}\nrun()\n"
+	e.put("a.go", other)
+	r, _ := e.apply(changes(ch("op", "edit", "path", "a.go", "expected_sha256", sum(orig),
+		"edits", []any{map[string]any{"old_text": "  debug()\n  run()\n", "new_text": "  run()\n"}})))
+	if r.Success || !r.HasError(contract.ContentMismatch) || e.get("a.go") != other {
+		t.Fatalf("want CONTENT_MISMATCH and no change: %+v", r.Errors)
+	}
+}
+
+func TestRetryIsUnchangedOnlyWhileTheFileIsStillWhatThatChangeProduced(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a.txt", "alpha\nbeta\n")
+	call := changes(ch("op", "edit", "path", "a.txt", "expected_sha256", sum("alpha\nbeta\n"), "edits", edits("beta", "BETA")))
+	if r, _ := e.apply(call); !r.Success {
+		t.Fatalf("first: %+v", r.Errors)
+	}
+	writeFile(filepath.Join(e.root, "a.txt"), "alpha\nBETA\nsomeone else\n")
+	r, _ := e.apply(call)
+	if r.Success || !r.HasError(contract.ContentMismatch) {
+		t.Fatalf("another writer changed the file after the change, so the retry is a mismatch: %+v", r.Errors)
 	}
 }

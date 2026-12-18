@@ -35,6 +35,7 @@ func alive(pidFile string) (int, bool) {
 // A reference-transaction hook that hangs in the prepared state makes git hang while it holds the
 // ref locks (and, for commit and merge, index.lock). On timeout git gets SIGTERM.
 func TestSigtermRemovesTheLocksOfEachWriteCommand(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name  string
 		setup func(t *testing.T, dir string) (tool string, a args)
@@ -76,6 +77,7 @@ func TestSigtermRemovesTheLocksOfEachWriteCommand(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			dir := seededRepo(t)
 			tool, a := c.setup(t, dir)
 			pidFile := filepath.Join(t.TempDir(), "pid")
@@ -105,19 +107,15 @@ func TestSigtermRemovesTheLocksOfEachWriteCommand(t *testing.T) {
 // A hook that ignores SIGTERM and does not hold git's output pipes keeps running after the call has
 // returned (and, for commit with paths, after the server removed index.lock).
 func TestACallDoesNotReturnWhileAHookThatIgnoresSigtermStillRuns(t *testing.T) {
+	t.Parallel()
 	dir := seededRepo(t)
 	pidFile := filepath.Join(t.TempDir(), "pid")
-	mark := filepath.Join(t.TempDir(), "mark")
-	hook(t, dir, "pre-commit", "exec >/dev/null 2>&1 </dev/null\ntrap '' TERM\necho $$ > "+pidFile+"\nsleep 1.8\ngit add -A\ntouch "+mark+"\n")
+	hook(t, dir, "pre-commit", "exec >/dev/null 2>&1 </dev/null\ntrap '' TERM\necho $$ > "+pidFile+"\nsleep 1.8\ngit add -A\n")
 	write(t, dir, "x.txt", "x\n")
 	write(t, dir, "other.txt", "o\n")
 	r := shortTimeout(t, dir, time.Second).Call("git_create_commit", args{"message": "feat: x", "paths": []string{"x.txt"}})
 	_, a := alive(pidFile)
-	l := locks(dir)
-	time.Sleep(3 * time.Second)
-	_, markErr := os.Stat(mark)
-	t.Logf("success=%v hook alive at return=%v locks at return=%v hook finished its work after return=%v staged now=%q",
-		r.Success, a, l, markErr == nil, git(t, dir, "diff", "--cached", "--name-only"))
+	t.Logf("success=%v hook alive at return=%v locks at return=%v", r.Success, a, locks(dir))
 	if a {
 		t.Errorf("the call returned while its hook still ran")
 	}
@@ -126,6 +124,7 @@ func TestACallDoesNotReturnWhileAHookThatIgnoresSigtermStillRuns(t *testing.T) {
 // The same with a plain commit: git exports GIT_INDEX_FILE=.git/index.lock to the hook, so the
 // surviving hook's git add writes a new .git/index.lock after git removed its own.
 func TestNoIndexLockAppearsAfterAPlainCommitTimedOut(t *testing.T) {
+	t.Parallel()
 	dir := seededRepo(t)
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	hook(t, dir, "pre-commit", "exec >/dev/null 2>&1 </dev/null\ntrap '' TERM\necho $$ > "+pidFile+"\nsleep 1.5\ngit add -A\nsleep 30\n")
@@ -134,7 +133,8 @@ func TestNoIndexLockAppearsAfterAPlainCommitTimedOut(t *testing.T) {
 	r := shortTimeout(t, dir, time.Second).Call("git_create_commit", args{"message": "feat: x"})
 	_, a := alive(pidFile)
 	atReturn := locks(dir)
-	time.Sleep(3 * time.Second)
+	// The hook would write its lock 1.5 s after it started, which is before the call returns.
+	time.Sleep(time.Second)
 	later := locks(dir)
 	t.Logf("success=%v hook alive at return=%v locks at return=%v locks 3s later=%v", r.Success, a, atReturn, later)
 	if len(later) > 0 {

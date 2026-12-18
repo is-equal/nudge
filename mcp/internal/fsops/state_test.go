@@ -1,6 +1,8 @@
 package fsops_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ type backupList struct {
 }
 
 func TestAnotherProjectNeverPrunesOrListsMyBackups(t *testing.T) {
+	t.Parallel()
 	shared := t.TempDir()
 	share := withConfig(func(c *contract.Config) { c.StateDir = shared })
 	keep50 := withOptions(fsops.Options{BackupMaxAge: time.Nanosecond})
@@ -43,6 +46,7 @@ func TestAnotherProjectNeverPrunesOrListsMyBackups(t *testing.T) {
 }
 
 func TestABurstOfCallsKeepsABackupYoungerThanTheMaxAge(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 3}))
 	_, first := e.apply(changes(ch("op", "mkdir", "path", "first")))
 	for i := 0; i < 10; i++ {
@@ -54,6 +58,7 @@ func TestABurstOfCallsKeepsABackupYoungerThanTheMaxAge(t *testing.T) {
 }
 
 func TestABackupBeyondTheKeepCountAndOlderThanTheMaxAgeIsPruned(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, withOptions(fsops.Options{BackupKeep: 2, BackupMaxAge: time.Nanosecond}))
 	_, first := e.apply(changes(ch("op", "mkdir", "path", "first")))
 	for i := 0; i < 4; i++ {
@@ -64,5 +69,38 @@ func TestABackupBeyondTheKeepCountAndOlderThanTheMaxAgeIsPruned(t *testing.T) {
 	}
 	if r := e.c.Call("filesystem_restore_backup", map[string]any{"backup_id": first.BackupID}); r.Success || !r.HasError(contract.ResourceNotFound) {
 		t.Fatalf("the oldest backup must be gone: %+v", r.Errors)
+	}
+}
+
+func TestStateTokenCoversTheContentOfADirectoryTheChangeActsOn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("dir/a.txt", "A")
+	args := changes(ch("op", "move", "path", "dir", "to", "dir2"))
+	p := e.c.Call("filesystem_preview_changes", args)
+	args["state_token"] = decode[struct {
+		T string `json:"state_token"`
+	}](t, p).T
+	e.put("dir/a.txt", "changed inside the directory")
+	r, _ := e.apply(args)
+	if r.Success || !r.HasError(contract.ConcurrentModification) || !e.exists("dir") {
+		t.Fatalf("want CONCURRENT_MODIFICATION: %+v", r.Errors)
+	}
+}
+
+func TestStateTokenOfAHugeDirectoryIsRefusedInsteadOfGuessed(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for i := 0; i < 1010; i++ {
+		e.put(fmt.Sprintf("dir/f%04d.txt", i), "x")
+	}
+	args := changes(ch("op", "move", "path", "dir", "to", "dir2"))
+	p := e.c.Call("filesystem_preview_changes", args)
+	args["state_token"] = decode[struct {
+		T string `json:"state_token"`
+	}](t, p).T
+	r, _ := e.apply(args)
+	if r.Success || !r.HasError(contract.LimitExceeded) || !strings.Contains(r.Errors[0].Message, "state_token") || !e.exists("dir") {
+		t.Fatalf("want LIMIT_EXCEEDED about state_token: %+v", r.Errors)
 	}
 }

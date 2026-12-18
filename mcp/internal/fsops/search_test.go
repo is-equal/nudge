@@ -24,6 +24,7 @@ func search(e *env, args map[string]any) (searchData, bool) {
 }
 
 func TestSearchByNameMatchesAGlobOrAPartOfTheName(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a/main.go", "x")
 	e.put("a/main_test.go", "x")
@@ -39,6 +40,7 @@ func TestSearchByNameMatchesAGlobOrAPartOfTheName(t *testing.T) {
 }
 
 func TestSearchByTextAndRegexReturnPathLineAndShortenedText(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "first\nneedle here\nlast\n")
 	e.put("b.txt", "Needle\nvalue 42\n")
@@ -75,6 +77,7 @@ func repeat(s string, n int) string {
 }
 
 func TestSearchSkipsBinaryFilesAndCountsThem(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("bin.dat", "needle\x00binary")
 	e.put("a.txt", "needle")
@@ -85,6 +88,7 @@ func TestSearchSkipsBinaryFilesAndCountsThem(t *testing.T) {
 }
 
 func TestSearchPagesWithACursorInAStableOrder(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
 		e.put(n+".txt", "hit\n")
@@ -111,6 +115,7 @@ func TestSearchPagesWithACursorInAStableOrder(t *testing.T) {
 }
 
 func TestSearchRejectsABadRegularExpression(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.c.Call("filesystem_search", map[string]any{"mode": "regex", "query": "(unclosed"})
 	if r.Success || !r.HasError(contract.InvalidArgument) {

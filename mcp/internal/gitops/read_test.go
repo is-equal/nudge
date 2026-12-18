@@ -1,6 +1,7 @@
 package gitops_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -479,5 +480,53 @@ func TestBlameOfALineRangeReturnsOnlyThoseLines(t *testing.T) {
 	r.DataInto(t, &d)
 	if len(d.Hunks) != 2 || d.Hunks[0].Start != 2 || d.Hunks[0].Lines[0] != "TWO" || d.Hunks[1].Start != 3 || d.Hunks[1].End != 3 || d.Hunks[1].Summary != "feat: add a" {
 		t.Fatalf("unexpected hunks: %+v", d.Hunks)
+	}
+}
+
+func TestStatusCountsStayExactWhenGitOutputIsLongerThanTheCap(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	for i := 0; i < 600; i++ {
+		write(t, dir, fmt.Sprintf("untracked-file-with-a-rather-long-name-%04d.txt", i), "x")
+	}
+	r := ok(t, smallResponses(t, dir), "git_get_status", args{"max_files": 3})
+	var st struct {
+		Untracked []any
+		Counts    map[string]int
+		Truncated bool
+	}
+	r.DataInto(t, &st)
+	if st.Counts["untracked"] != 600 || len(st.Untracked) != 3 || !st.Truncated {
+		t.Fatalf("want exact counts and a capped list: %+v", st)
+	}
+}
+
+func TestDiffThatCannotBeReadWholeIsReportedAndNeverClaimedComplete(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	for i := 0; i < 600; i++ {
+		write(t, dir, fmt.Sprintf("untracked-file-with-a-rather-long-name-%04d.txt", i), "x")
+	}
+	git(t, dir, "add", "-A")
+	r := smallResponses(t, dir).Call("git_get_diff", args{"scope": "staged"})
+	wantCode(t, r, contract.LimitExceeded)
+}
+
+func TestListingTagsAndBranchesWithASmallLimitWorksInARepositoryWithManyRefs(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	var names []string
+	for i := 0; i < 400; i++ {
+		names = append(names, fmt.Sprintf("refs/tags/release-candidate-number-%04d", i), fmt.Sprintf("refs/heads/feature/a-long-branch-name-number-%04d", i))
+	}
+	makeRefs(t, dir, names...)
+	c := smallResponses(t, dir)
+	for tool, key := range map[string]string{"git_list_tags": "tags", "git_list_branches": "branches"} {
+		r := ok(t, c, tool, args{"limit": 2})
+		var m map[string]any
+		r.DataInto(t, &m)
+		if len(m[key].([]any)) != 2 || m["truncated"] != true {
+			t.Errorf("%s: want 2 items and truncated: %s", tool, r.Data)
+		}
 	}
 }

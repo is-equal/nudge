@@ -11,6 +11,7 @@ import (
 const claudeCodeLimit = 50000
 
 func TestDefaultAnswersOfTheReadToolsFitTheLimitOfClaudeCode(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	line := strings.Repeat("a line of text with a needle in it ", 4) + "\n"
 	for i := 0; i < 600; i++ {

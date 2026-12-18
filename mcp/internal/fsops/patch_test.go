@@ -12,6 +12,7 @@ func patchOp(path, patch string) map[string]any {
 }
 
 func TestPatchAppliesAHunkAtItsStatedLine(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\ntwo\nthree\nfour\n")
 	r, _ := e.apply(patchOp("a.txt", "--- a/a.txt\n+++ b/a.txt\n@@ -2,2 +2,3 @@\n two\n+two and a half\n three\n"))
@@ -21,6 +22,7 @@ func TestPatchAppliesAHunkAtItsStatedLine(t *testing.T) {
 }
 
 func TestPatchFindsTheOneOtherPlaceWhereTheOldLinesMatchAndWarns(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "new first line\nnew second line\none\ntwo\nthree\n")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n"))
@@ -33,6 +35,7 @@ func TestPatchFindsTheOneOtherPlaceWhereTheOldLinesMatchAndWarns(t *testing.T) {
 }
 
 func TestPatchFailsWhenTheOldLinesAreNotInTheFile(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\ntwo\n")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,2 +1,2 @@\n one\n-zzz\n+yyy\n"))
@@ -42,6 +45,7 @@ func TestPatchFailsWhenTheOldLinesAreNotInTheFile(t *testing.T) {
 }
 
 func TestPatchFailsWhenTheOldLinesMatchSeveralOtherPlaces(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "x\nsame\nx\nsame\nx\nsame\n")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,1 +1,1 @@\n-same\n+other\n"))
@@ -51,6 +55,7 @@ func TestPatchFailsWhenTheOldLinesMatchSeveralOtherPlaces(t *testing.T) {
 }
 
 func TestPatchAppliesSeveralHunksAfterLinesWereAdded(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,2 +1,3 @@\n 1\n+1.5\n 2\n@@ -7,2 +8,2 @@\n 7\n-8\n+eight\n"))
@@ -60,6 +65,7 @@ func TestPatchAppliesSeveralHunksAfterLinesWereAdded(t *testing.T) {
 }
 
 func TestPatchKeepsCRLFLineEndings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\r\ntwo\r\n")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,2 +1,3 @@\n one\n+new\n two\n"))
@@ -69,6 +75,7 @@ func TestPatchKeepsCRLFLineEndings(t *testing.T) {
 }
 
 func TestPatchHandlesTheNoNewlineAtEndOfFileMarker(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\ntwo")
 	r, _ := e.apply(patchOp("a.txt", "@@ -1,2 +1,2 @@\n one\n-two\n\\ No newline at end of file\n+TWO\n\\ No newline at end of file\n"))
@@ -82,6 +89,7 @@ func TestPatchHandlesTheNoNewlineAtEndOfFileMarker(t *testing.T) {
 }
 
 func TestPatchWithoutAHunkIsRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r, _ := e.apply(patchOp("a.txt", "just some text\n"))
