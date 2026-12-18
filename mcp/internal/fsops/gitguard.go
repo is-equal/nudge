@@ -86,17 +86,37 @@ func (f *server) guardLoc(l loc, git bool) *contract.Error {
 }
 
 // guardSymlinks refuses a path with a symlink among its parent directories. The last component
-// keeps its own rules.
+// keeps its own rules. It walks the path once from the root, one component at a time, and holds
+// only the directory it is in, so its cost is linear in the depth of the path. A walk that looks
+// at each prefix from the root again would be quadratic.
 func (f *server) guardSymlinks(l loc) *contract.Error {
+	refusal := contract.Errorf(contract.PathNotAllowed, "writing through a symlinked directory is not allowed").On(f.display(l))
 	parts := strings.Split(filepath.ToSlash(l.rel), "/")
-	for i := 1; i < len(parts); i++ {
-		st, err := l.root.Lstat(filepath.Join(parts[:i]...))
+	dir := l.root
+	defer func() {
+		if dir != l.root {
+			dir.Close()
+		}
+	}()
+	for _, part := range parts[:len(parts)-1] {
+		st, err := dir.Lstat(part)
 		switch {
 		case err == nil && st.Mode()&os.ModeSymlink != 0, contract.IsRootEscape(err):
-			return contract.Errorf(contract.PathNotAllowed, "writing through a symlinked directory is not allowed").On(f.display(l))
-		case err != nil:
+			return refusal
+		case err != nil, !st.IsDir():
 			return nil
 		}
+		next, err := dir.OpenRoot(part)
+		if err != nil {
+			if contract.IsRootEscape(err) {
+				return refusal
+			}
+			return nil
+		}
+		if dir != l.root {
+			dir.Close()
+		}
+		dir = next
 	}
 	return nil
 }
