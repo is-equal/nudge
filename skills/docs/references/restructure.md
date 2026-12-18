@@ -35,6 +35,8 @@ project's docs conventions about the page shape, reference pages and rule IDs fi
 
 ## Rename rule IDs
 
+Only for a project whose docs give their rules IDs, such as `SY3`.
+
 1. Pick a prefix that no other page uses; search for it first (`git grep -nwE "<PREFIX>[0-9]+"`).
 2. Rename every use inside the page, but check each hit: a page can also cite an ID of another
    page with the same letters.

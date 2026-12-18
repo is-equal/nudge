@@ -32,5 +32,4 @@ same method as the docs, in the medium that the tool offers.
 ## After the decision
 
 The medium of a proposal is a view, never the source of the project's docs. When the person
-accepts it, write the result into the project's docs in their own format, with the decision in
-the page's decisions section.
+accepts it, write the result where the person wants it, in the project's own format.

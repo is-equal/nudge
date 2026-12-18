@@ -1,23 +1,25 @@
 ---
 name: docs
-description: Writes and checks documentation with one method - diagram first, macro to micro,
-  short text, sources cited, every fact checked against the code before it is written. It
-  serves the project's docs in the repository. It also serves exploration, research, planning
-  and proposals in the medium that the tool offers, such as an artifact, a page, a canvas or
-  slides. It follows the project's own docs conventions and fills their gaps with Diátaxis,
-  the C4 model and arc42. Use it to write or change a doc page, draw a diagram, split or merge
-  pages, or rename rule IDs. Use it also to find what a change means for the docs, or to present
-  an exploration or a proposal. Don't use it for code comments alone, commit messages, UI
-  strings or agent instruction files.
+description: Explains things so people understand them - a plan, a concept, the current
+  project, a part of it, a change or a proposal - with one method - diagram first, macro to
+  micro, short text, sources cited, every fact checked against the code before it is written.
+  It draws on Diátaxis, the C4 model and arc42 to shape the content, never the format. The
+  result goes where the person wants it - an answer, an artifact, a page, a canvas or slides,
+  or the project's docs in their own format (a guide, a page, an ADR). Use it to explain or
+  understand a plan, a concept or the project, to write or change a doc, draw a diagram, split
+  or merge pages, or find what a change means for the docs. Don't use it for code comments
+  alone, commit messages, UI strings or agent instruction files.
 compatibility: The scripts need Python 3 and git; rsvg-convert renders diagrams to PNG.
 ---
 
 # Docs
 
-The method is the same in every medium:
+The skill helps people understand: a plan, a concept, the current project or a part of it, a
+change, a proposal. Writing the project's docs is one use among them. The method is the same in
+every medium:
 
-1. Start from the reader's question and the purpose of the text, and give each page one kind
-   (Diátaxis): tutorial, how-to, reference or explanation.
+1. Start from the reader's question and what they need: to learn, to do a task, to look up a
+   fact or to understand (Diátaxis).
 2. Show the mechanism first: a diagram for parts that talk, a flow, states or data; a table for
    a list. Text adds only what a diagram or a table cannot show.
 3. Go from macro to micro (C4): the whole first, with links down to the details.
@@ -41,11 +43,11 @@ Before the first change, find these and read the parts that the task needs:
 The project's files always win over this skill. If they disagree with it, follow them and say
 so in the report.
 
-Where the project has no convention, use the models in [references/models.md](references/models.md)
-(Diátaxis, C4, arc42, decisions) and the drawing rules in
-[references/diagrams.md](references/diagrams.md). They guide the work and create no file in the
-project. If the person wants conventions of their own, help them write them from those models,
-in the project's language and folder, after their OK.
+The models in [references/models.md](references/models.md) (Diátaxis, C4, arc42) help to
+explain and to understand; they shape the content, never the format. The format is the one the
+person or the project uses: an answer, a guide, a page, an ADR, a README section. Where the
+project has no diagram conventions, use [references/diagrams.md](references/diagrams.md). The
+skill creates no file that the task did not ask for.
 
 ## 2. Pick the medium from the purpose
 
@@ -60,14 +62,13 @@ docs: an accepted proposal moves into the docs in their own format.
 
 ## 3. Do the task
 
-- **Write or change a page.** Pick its kind and its level
-  ([references/models.md](references/models.md)), and follow the shape of that kind, or the
-  project's template when it has one. Set the frontmatter that the conventions ask for. Record
-  a decision in the page's decisions section in the same change, and update the pages that link
-  to a moved fact.
-- **Write an architecture overview.** Ask the arc42 questions of
-  [references/models.md](references/models.md) and write only the ones the project can answer,
-  with a C4 context and container diagram.
+- **Write or change a doc.** Use the format that the person asks for or the project uses (a
+  guide, a page, an ADR), with its template and frontmatter when it has them. Let the models
+  shape the content: what the reader needs, and the level. Update the docs that point to a
+  moved fact.
+- **Explain a system or a part.** Ask the arc42 questions of
+  [references/models.md](references/models.md) that the reader needs, start from a C4 context or
+  container view, and go down only where it helps.
 - **Draw or change a diagram.** One diagram per mechanism, at one C4 level, in the format of
   the diagram conventions or [references/diagrams.md](references/diagrams.md). For SVG, copy
   the pieces of [references/svg-snippets.md](references/svg-snippets.md) in the project's
