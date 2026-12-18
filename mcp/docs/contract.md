@@ -1,0 +1,126 @@
+# Response contract and configuration
+
+git-mcp and filesystem-mcp share this contract. The code is in
+[`internal/contract/`](../internal/contract/). Each server's own tools are in
+[git-mcp.md](git-mcp.md) and [filesystem-mcp.md](filesystem-mcp.md).
+
+## Envelope
+
+Every tool call returns the same envelope, both as MCP `structuredContent` and as JSON text, so
+any client and any model read the same result.
+
+```json
+{
+  "success": false,
+  "operation": "filesystem_apply_changes",
+  "operation_id": "op_8f31a2c94d0e7b15",
+  "summary": "2 of 3 changes applied",
+  "data": { "semantics": "independent", "results": ["..."] },
+  "warnings": [],
+  "errors": [
+    {
+      "code": "CONTENT_MISMATCH",
+      "message": "expected_sha256 does not match the file; read it again",
+      "retryable": false,
+      "requires_user_action": false,
+      "target": "src/c.go"
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `success` | True only when the whole call succeeded. A batch with one failed item is false. |
+| `operation` | The tool name. |
+| `operation_id` | Present on every tool that can change something, also when the call fails schema validation. It identifies the call in the audit log. It is not an authorization. |
+| `summary` | One short sentence. |
+| `data` | The tool's result, or `null`. |
+| `warnings`, `errors` | Always arrays, possibly empty. |
+
+### Time limit and cancel
+
+When the time limit passes or the client cancels, the call always fails with `OPERATION_TIMEOUT` or
+`OPERATION_CANCELLED`, even when the tool stopped cleanly and returned what it had found. A search
+or a listing that stopped early is never a success with fewer results. Its `data` keeps the partial
+result with `truncated` true. A cancelled call returns to the client only if the client still waits,
+so the audit log has the outcome in every case.
+
+### Response over the size limit
+
+When a response passes `--max-response-bytes`:
+
+- A read-only tool fails with `RESPONSE_TOO_LARGE` and no `data`, because the agent did not get what
+  it asked for. Ask for less.
+- A tool that changes something and succeeded stays a success, because a failure would make the
+  agent repeat a change that is done. `data` drops to the essentials of the tool, for example
+  `backup_id`, or to `null`, and `warnings` gets a `RESPONSE_TOO_LARGE` entry. Read the state with a
+  read tool before you do anything else.
+- A write tool never changes `success` because of size. A partly applied batch keeps its errors, and
+  `data` holds the essentials (for filesystem-mcp the `backup_id` and, for each change, `index`,
+  `success` and `error_code`). `RESPONSE_TOO_LARGE` is only a warning, and it does not say that the
+  operation failed.
+
+A batch says how it behaves in `data.semantics`: `independent` (each item on its own) or
+`all_or_nothing` (the server reverts the applied items when one fails). Each item has its own
+`success` and, on failure, `error_code` and `error_message`.
+
+## Error codes
+
+The codes are stable. An agent branches on `code`, never on `message`. `retryable` and
+`requires_user_action` take the defaults below unless a tool says otherwise.
+
+| Code | Retryable | Needs the person | Meaning |
+|---|---|---|---|
+| `INVALID_ARGUMENT` | no | no | An argument breaks the schema or a rule of the tool. Unknown fields are rejected. |
+| `INVALID_PATH` | no | no | The path is malformed, for example it holds a NUL byte. |
+| `PATH_NOT_ALLOWED` | no | yes | The path is outside the configured roots, or escapes them through `..` or a symlink, or filesystem-mcp refuses a read or a write inside `.git`. |
+| `REPOSITORY_NOT_FOUND` | no | no | The directory is not inside a git repository. |
+| `AMBIGUOUS_TARGET` | no | no | More than one target fits, such as two roots or two remotes. The message lists them. |
+| `PERMISSION_DENIED` | no | yes | The operating system refused the access. |
+| `AUTHORIZATION_REQUIRED` | no | yes | The server configuration disables this operation; only the person can enable it. |
+| `SIGNATURE_AUTHORIZATION_REQUIRED` | yes | yes | Commit or tag signing failed or was not approved, for example a 1Password prompt. |
+| `REMOTE_AUTHENTICATION_FAILED` | yes | yes | The remote refused the credentials. |
+| `RESOURCE_NOT_FOUND` | no | no | The file, ref, commit or backup does not exist. |
+| `RESOURCE_ALREADY_EXISTS` | no | no | The target exists and the call did not allow overwriting it. |
+| `CONTENT_MISMATCH` | no | no | The content is not what the call expected, such as an `expected_sha256` or an `old_text`. |
+| `CONCURRENT_MODIFICATION` | yes | no | The state changed after the preview, or another process holds a lock, such as git's `index.lock`; preview again or retry. |
+| `INVALID_STATE` | no | no | The current state does not allow the operation, such as nothing to commit. |
+| `GIT_CONFLICT` | no | no | The operation stopped on conflicts; the data lists the files. |
+| `GIT_COMMAND_FAILED` | no | no | git failed for another reason, such as a hook; the message has its short output. |
+| `UNSUPPORTED_CONTENT` | no | no | The file is binary or not UTF-8. |
+| `LIMIT_EXCEEDED` | no | no | The request is over a configured limit, such as `--max-batch`, `--max-file-bytes` or the hashing limit. The message names the limit, its value and the flag that sets it, and says how to split or narrow the call. |
+| `RESPONSE_TOO_LARGE` | no | no | The response would pass `--max-response-bytes`; ask for less. For a write that succeeded it is only a warning (see above). |
+| `OPERATION_TIMEOUT` | yes | no | The call passed its time limit, so its result may be incomplete; check the state before a retry. filesystem-mcp also uses it when the lock of the project stays taken until the time limit; nothing was changed then. |
+| `OPERATION_CANCELLED` | yes | no | The client cancelled the call; its result may be incomplete. |
+| `INTERNAL_ERROR` | no | yes | A server defect; the details are in its log, not in the response. |
+
+## Configuration
+
+Both servers take these flags. Each server adds its own (see its page).
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--root DIR` | none, required | An allowed directory. Repeat it for several roots. |
+| `--profile read\|write` | `write` | `read` registers only the read-only tools. |
+| `--allow-destructive` | off | Enables operations that may lose data, such as a forced push or a recursive deletion. |
+| `--timeout` | `60s` | The time limit of one call. Some tools have a longer one. |
+| `--max-response-bytes` | `49152` | The size limit of one response. Claude Code saves a text result over 50,000 characters to a file instead of showing it, so the default stays below that. |
+| `--state-dir` | the user cache folder + `nudge/<server>` | The server's own files, such as backups and the lock. filesystem-mcp keeps them under `<state-dir>/<hash of the sorted real root paths>/`, so each project has its own. It is never inside a root. |
+| `--version` | | Prints the version to stderr. |
+
+Every tool input schema is plain JSON Schema that strict clients, such as Gemini, accept: no `$ref`,
+`$defs`, `oneOf`, `anyOf`, `allOf`, `const` or `not`, no type array, every array has `items`, and every
+object has `properties` and `additionalProperties: false`. A test in `internal/conformance` walks the
+schemas of both servers and fails on any of these.
+
+Tools carry the MCP annotations `readOnlyHint`, `destructiveHint`, `idempotentHint` and
+`openWorldHint`. The agent tool uses them to decide when to ask the person, so the approval
+stays with the agent tool, and the server adds only the static limits above.
+
+## Audit log
+
+Each call writes one JSON line to stderr, also a call that fails schema validation: `operation_id`, `tool`, `effect`, `allow_destructive`,
+`resources` (paths, refs and remotes the call touched), `success`, `error_codes` and
+`duration_ms`. The log never holds arguments, file content, commit messages or credentials.
+stdout carries only the MCP protocol.
