@@ -1,4 +1,4 @@
-"""Rules of the docs skill's scripts, checked on small projects in temporary folders."""
+"""Rules of the explain skill's scripts, checked on small projects in temporary folders."""
 import shutil
 import subprocess
 import sys
@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
-SCRIPTS = KIT / 'skills' / 'docs' / 'scripts'
+SCRIPTS = KIT / 'skills' / 'explain' / 'scripts'
 
 GOOD_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" role="img" '
             'aria-label="Two parts" font-family="Inter, sans-serif">'

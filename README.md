@@ -38,7 +38,7 @@ in the project's Claude Code and Codex settings, so each collaborator is offered
 | setup (`/nudge:setup` in Claude Code) | A project without nudge, or to add or remove an agent tool. It reads the project, asks which agent tools it supports and only what it could not find, shows the diff and writes after your OK. |
 | update (`/nudge:update`) | After the plugin updates, or when the doctor reports drift from the kit. |
 | doctor (`/nudge:doctor`) | To check the agent files, for example before a commit that changes them. |
-| docs (`/nudge:docs`) | To write or change a doc page or a diagram, restructure pages, find what a change means for the docs, or present an exploration or a proposal (an artifact, a page, a canvas or slides). It follows the project's docs conventions and offers the kit defaults when there are none. |
+| explain (`/nudge:explain`) | To understand or explain a plan, a concept, the project or a change: diagram first, macro to micro, every fact checked against the code. The result goes where you want it (an answer, an artifact, a page, slides, or the project's docs in their own format); saving it is your choice. It also checks docs links and diagrams, and restructures pages. |
 
 The doctor script also runs alone, for example in CI:
 `python3 skills/doctor/scripts/doctor.py ai PATH [--changed]` (exit code 1 on an error).
@@ -62,16 +62,19 @@ only the files of the project's tools.
    when a copy differs from the kit).
 
 The doctor has only the `ai` layer now (agent files). The `docs`, `code` and `tests` layers come
-later; the docs skill has its own checks.
+later; the explain skill checks docs links and diagrams.
 
-## Docs
+## Explain
 
-The docs skill keeps one method for every medium: diagram first, macro to micro, short text,
+The explain skill helps people understand a plan, a concept, the current project or a change,
+with one method for every medium: diagram first, macro to micro, short text,
 sources cited, and each fact checked against the code before it is written. It finds the
-project's docs folder and conventions and follows them, and fills their gaps with public models:
-Diátaxis for the kind of a page, the C4 model for its level and diagrams, and arc42 for the
-questions of an architecture overview (`skills/docs/references/models.md`). It creates no
-template in the project. The scripts in `skills/docs/scripts/` check links, SVG diagrams and
+project's conventions and follows them, and shapes the content with public models: Diátaxis for
+what the reader needs, the C4 model for the level and the diagrams, and arc42 for the questions
+that help to understand a system (`skills/explain/references/models.md`). The models never set
+the format: the result goes where the person wants it, and keeping it in the project's docs is
+their choice. The skill creates no template in the project. The scripts in
+`skills/explain/scripts/` check links, SVG diagrams and
 splits. They keep no config file: the project's values are flags, and the agent judges each
 broken reference that the link check lists.
 
@@ -103,7 +106,7 @@ the project.
 | `skills/setup/` | Sets up the agent files for the project's agent tools; `references/` has the per-tool steps and the layouts |
 | `skills/update/` | Brings the kit copies of a project up to the kit; `scripts/sync.py` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `scripts/doctor.py` is the deterministic part |
-| `skills/docs/` | Writes and checks docs, diagrams and proposals; `scripts/` has the checks, `references/` the details |
+| `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams; `scripts/` has the checks, `references/` the details |
 | `mcp/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `mcp/docs/` describes their tools and contract |
 | `tests/` | Unit tests of the doctor, the sync script and the docs scripts |
 | `scripts/check.sh` | Runs every check of the kit: manifests, skills, tests and the MCP servers |

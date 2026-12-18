@@ -1,5 +1,5 @@
 ---
-name: docs
+name: explain
 description: Explains things so people understand them - a plan, a concept, the current
   project, a part of it, a change or a proposal - with one method - diagram first, macro to
   micro, short text, sources cited, every fact checked against the code before it is written.
@@ -12,7 +12,7 @@ description: Explains things so people understand them - a plan, a concept, the 
 compatibility: The scripts need Python 3 and git; rsvg-convert renders diagrams to PNG.
 ---
 
-# Docs
+# Explain
 
 The skill helps people understand: a plan, a concept, the current project or a part of it, a
 change, a proposal. Writing the project's docs is one use among them. The method is the same in
