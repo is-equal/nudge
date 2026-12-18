@@ -107,5 +107,3 @@ does.
      ([references/security-values.md](references/security-values.md)).
   3. Record the answers where the project keeps its decisions; if it has no place, suggest a
      decisions section in a security page of its docs.
-- Docs conventions: if the project has docs but no docs or diagram conventions, offer the kit
-  defaults in `templates/docs/`, which the docs skill follows; write them only after an answer.

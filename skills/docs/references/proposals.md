@@ -15,7 +15,7 @@ same method as the docs, in the medium that the tool offers.
 
 1. One line: the question or the decision to make.
 2. A diagram of the whole: the parts and how they connect, or the flow. Draw it with the rules
-   of the project's diagram conventions, or the kit defaults when the project has none.
+   of the project's diagram conventions, or [diagrams.md](diagrams.md) when it has none.
 3. The options or the findings as a table: one row each, with the trade-off.
 4. The recommendation, with its reason, when the person asked for one.
 5. The detail, from macro to micro, only where the reader needs it.

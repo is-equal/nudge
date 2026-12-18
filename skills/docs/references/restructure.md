@@ -2,7 +2,8 @@
 
 Use this for a split into a main page and a reference page, a merge, a move to the page
 standard, a move of a section to another page, or a rename of rule IDs. Read the parts of the
-project's docs conventions about the page skeleton, reference pages and rule IDs first. Below,
+project's docs conventions about the page shape, reference pages and rule IDs first, or
+[models.md](models.md) when it has none. Below,
 `$S` stands for `python3 <this skill's folder>/scripts`.
 
 ## Lose no rule
@@ -12,7 +13,6 @@ project's docs conventions about the page skeleton, reference pages and rule IDs
 2. Move whole sections with their heading text, so an anchor only changes file.
 3. Run `$S/check_split.py <scratch>/orig.md <page> <reference page>`. Every missing item is
    either a line that you changed on purpose (say which and why) or a defect to fix.
-4. Count the main page before and after with `$S/count_words.py`, and report both numbers.
 
 ## Keep every reference working
 

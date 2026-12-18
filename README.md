@@ -68,10 +68,11 @@ later; the docs skill has its own checks.
 
 The docs skill keeps one method for every medium: diagram first, macro to micro, short text,
 sources cited, and each fact checked against the code before it is written. It finds the
-project's docs folder and conventions and follows them. A project without conventions can take
-the short defaults in `templates/docs/` (`conventions.md` and `diagrams.md`). The scripts in
-`skills/docs/scripts/` check links, SVG diagrams, splits, word counts and the impact of a
-change. They keep no config file: the project's values are flags, and the agent judges each
+project's docs folder and conventions and follows them, and fills their gaps with public models:
+Diátaxis for the kind of a page, the C4 model for its level and diagrams, and arc42 for the
+questions of an architecture overview (`skills/docs/references/models.md`). It creates no
+template in the project. The scripts in `skills/docs/scripts/` check links, SVG diagrams and
+splits. They keep no config file: the project's values are flags, and the agent judges each
 broken reference that the link check lists.
 
 ## Security
@@ -99,7 +100,6 @@ the project.
 |---|---|
 | `templates/rules/` | Generic rules that a project copies into its rules folder; not in `rules/`, because rules are an Antigravity plugin component that loads into every project ([plugins](https://antigravity.google/docs/plugins); tested) |
 | `templates/AGENTS.md` | The instruction file template with the kit blocks |
-| `templates/docs/` | Default docs and diagram conventions that a project without its own can take |
 | `skills/setup/` | Sets up the agent files for the project's agent tools; `references/` has the per-tool steps and the layouts |
 | `skills/update/` | Brings the kit copies of a project up to the kit; `scripts/sync.py` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `scripts/doctor.py` is the deterministic part |

@@ -1,18 +1,9 @@
----
-title: Diagram conventions
-description: How to draw the diagrams of the docs as hand-written SVG files - vocabulary, layout, text, file rules and verification.
-status: implemented
-updated: <YYYY-MM-DD>
-tags: [conventions, docs, diagrams, svg]
-related:
-  - conventions.md
----
+# Drawing diagrams
 
-# Diagram conventions
-
-Up: [conventions.md](conventions.md). A diagram shows a mechanism: parts that talk, a flow,
-states or data relations. A list goes in a table. Diagrams are hand-written SVG, because a
-generated layout lets lines cross boxes and looks different in each viewer.
+Use these rules when the project has no diagram conventions; the project's own rules win. A
+diagram shows a mechanism: parts that talk, a flow, states or data relations. A list goes in a
+table. Draw hand-written SVG, because a generated layout lets lines cross boxes and looks
+different in each viewer. Copy the pieces of [svg-snippets.md](svg-snippets.md).
 
 ## Vocabulary
 
@@ -59,8 +50,8 @@ generated layout lets lines cross boxes and looks different in each viewer.
 
 ## Verification
 
-Render each new or changed diagram and look at the image before the commit. The `check_svg.py`
-script of the docs skill checks the file rules, estimates the layout and renders a PNG.
+Run `check_svg.py --png <scratch> <file>`, which checks the file rules, estimates the layout and
+renders a PNG. Then open the PNG:
 
 1. No text overlaps another text or a line.
 2. No line crosses a box or a label.
