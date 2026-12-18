@@ -85,13 +85,44 @@ git runs with `GIT_TERMINAL_PROMPT=0`, so it never waits on a terminal prompt, a
 
 ## Concurrent git processes
 
-Git guards its files with lock files (`index.lock`, `refs/.../<name>.lock`, `config.lock`). When
-another git process, in a terminal or another server, holds one, or moves a ref between git's read
-and its write, the tool fails with `CONCURRENT_MODIFICATION` and `retryable: true`. Wait a moment
-and call it again. The message names the lock file. If the failure persists and no git process is
-running, the person (never the agent) may remove that file. git-mcp never removes a lock file, and
-it never takes one itself. Read-only tools run with `GIT_OPTIONAL_LOCKS=0`, so they do not take
-the index lock.
+git-mcp serializes its own write tools per repository: every tool that is not read-only takes a
+lock for its whole sequence of git commands, and the others wait. Read-only tools never take it.
+
+- **Key.** The common git directory of the top-most superproject inside the roots. A linked
+  worktree shares the lock of its main work tree, and a submodule the lock of its superproject,
+  because a superproject command with `submodule.recurse` writes into the submodule.
+- **Files.** `repo-locks/` in the state directory (`--state-dir`), so the servers that share a
+  state directory share the lock, as servers with the default one do. The folder must belong to
+  the user with mode 0700, no folder above it may be writable by another user, and a lock file
+  that is a symbolic link is refused; otherwise write tools fail with `PERMISSION_DENIED` and
+  read-only tools still work. When the user cache folder is unknown, the default state directory
+  is `<temp>/nudge-<uid>/git-mcp`.
+- **Fairness.** A waiting call holds a turnstile, so a server that writes again at once queues
+  behind it, and no server waits for ever.
+- **Time.** A call waits for the lock for at most half of its time limit (`--write-timeout`, or
+  `--network-timeout` for fetch, pull and push), so its work keeps the other half. When the wait
+  runs out, it answers a retryable `CONCURRENT_MODIFICATION` and has run nothing.
+- **A server that dies.** The lock file records the process id of the git command that runs under
+  it. When a server dies, the OS frees the lock, but git and its hooks run on; the next writer
+  waits until that git has exited. git-mcp does not hand the lock itself to git, because git
+  passes it on to every child, and a `git fsmonitor--daemon` that a command starts would hold it
+  for as long as it runs. A process that a hook leaves in the background is not waited for. On
+  Windows, the next writer does not wait for such a git.
+- **Hooks.** git runs with `NUDGE_GIT_MCP_LOCK` set to the lock's key. A git-mcp that a hook
+  starts, and that inherits it, refuses a write on the same repository at once with
+  `INVALID_STATE`, instead of waiting for the lock that the hook's own command holds.
+- **Maintenance.** Write commands run with `gc.autoDetach=false` and
+  `maintenance.autoDetach=false`, so the auto maintenance that a command starts, as the person
+  configured it, ends inside the lock.
+
+The lock orders git-mcp against git-mcp. It cannot order a person's git in a terminal, another
+tool, or a server with another `--state-dir`. Git guards its files with lock files (`index.lock`,
+`refs/.../<name>.lock`, `config.lock`). When such a process holds one, or moves a ref between
+git's read and its write, the tool fails with `CONCURRENT_MODIFICATION` and `retryable: true`.
+Wait a moment and call it again. The message names the lock file. If the failure persists and no
+git process is running, the person (never the agent) may remove that file. git-mcp never removes a
+git lock file, and it never takes one itself. Read-only tools run with `GIT_OPTIONAL_LOCKS=0`, so
+they do not take the index lock.
 
 `git_create_commit` with `paths` runs `git commit --only -- <paths>`, which git itself does under
 `index.lock` with an atomic check of HEAD. An untracked path is first recorded with
@@ -100,7 +131,21 @@ still intent-to-add are removed, and the person's staged changes stay as they we
 are not touched before the commit. Git has no single command that removes an entry only if it still
 is intent-to-add, so the cleanup reads the entries and then removes them with a second command: a
 `git add` of the same new file by another process in between those two commands is lost. The
-window is the time of two git processes. Every path is matched literally (`:(literal)` on each
+window is the time of two git processes.
+
+`git commit --only` reads the index before it takes `index.lock`, so a commit of an outside
+process can write an older index over the intent-to-add entries that a call has just added. When
+the commit then fails because a path did not match or nothing changed, and an entry the call added
+is gone from the index, the answer is a retryable `CONCURRENT_MODIFICATION`: the file is still on
+disk, and a retry records it again. When other paths had changes, the commit lands without the
+lost files; the call succeeds, lists them in `not_committed` and warns, and the files stay
+untracked.
+
+A commit without `paths` commits the whole staging area, which every process shares, so another
+process's commit can take what the agent staged. When HEAD moved from `expected_head`, or from the
+HEAD the call read, and git found nothing to commit or read back an empty message, the answer is a
+retryable `CONCURRENT_MODIFICATION`. Without `expected_head`, a move before the call is invisible,
+and the answer is `INVALID_STATE`. Every path is matched literally (`:(literal)` on each
 path, never the global `--literal-pathspecs`), so hooks run with the person's normal environment.
 
 On a timeout or a cancel, git gets SIGTERM, so it removes its own lock files, and after two seconds
@@ -190,3 +235,17 @@ to record the new submodule commit.
 - Codex passes only a list of environment variables to MCP servers. Add `SSH_AUTH_SOCK` to the
   server's `env_vars`, or SSH signing and pushes fail. Codex also stops a tool call after 60
   seconds by default; raise `tool_timeout_sec` for pushes and signed commits.
+- Some races are inside git itself, and git-mcp's lock covers them only between git-mcp calls. With
+  a person's git or another tool at the same moment:
+  - `git commit --only` (the commit with `paths`) reads the index before it takes `index.lock`
+    (`prepare_index` in git's `builtin/commit.c`). A `git add` that another process finishes in
+    that window is overwritten by the older copy: the file keeps its content on disk, but it is no
+    longer staged.
+  - Every commit writes the message to the shared `.git/COMMIT_EDITMSG` and reads it back. A
+    concurrent commit can leave it empty, and git aborts with "empty commit message", or, in a
+    narrower window, could give this commit the other one's message.
+  - Auto maintenance (`git gc --auto`, `git maintenance run --auto`) that another process starts
+    in the background may repack while a commit writes. Stress runs of two plain git loops left a
+    reflog entry that pointed to a missing commit once in 8 runs, and never with auto maintenance
+    off; that is the likely cause, not a proven one. git-mcp's own writes run the maintenance in
+    the foreground, inside its lock.

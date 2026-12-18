@@ -1,6 +1,7 @@
 package gitops
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -128,13 +129,18 @@ type commitIn struct {
 // first recorded with git add --intent-to-add. If the commit fails, the entries this call
 // created and that are still intent-to-add are removed, and the person's staged changes stay as
 // they were. Tracked paths are never touched before the commit, because git add would stage a
-// deletion even with --intent-to-add.
-func (r *repo) commitPaths(ctx context.Context, in commitIn, paths []string) (output, *contract.Error) {
+// deletion even with --intent-to-add. missing lists the created entries that the new commit lacks,
+// see lostEntries.
+func (r *repo) commitPaths(ctx context.Context, in commitIn, paths []string, base string) (out output, missing []string, e *contract.Error) {
 	list, err := r.readAll(ctx, spec{args: []string{"ls-files", "--others", "--exclude-standard", "-z"}, paths: paths})
 	if err != nil {
-		return output{}, err
+		return output{}, nil, err
 	}
-	created := splitNul(list)
+	// git lists an embedded repository as "sub/", and its index entry is "sub".
+	var created []string
+	for _, p := range splitNul(list) {
+		created = append(created, strings.TrimSuffix(p, "/"))
+	}
 	fail := func(cause *contract.Error) *contract.Error {
 		if cleanErr := r.dropIntentToAdd(ctx, paths, created); cleanErr != nil {
 			return contract.Errorf(cause.Code, "%s Some intent-to-add entries could not be removed (%s); check git_get_status", cause.Message, cleanErr.Message)
@@ -147,7 +153,7 @@ func (r *repo) commitPaths(ctx context.Context, in commitIn, paths []string) (ou
 			names.WriteString(literalPathspec(p) + "\x00")
 		}
 		if _, err := r.run(ctx, spec{args: []string{"add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"}, stdin: names.String()}); err != nil {
-			return output{}, fail(err)
+			return output{}, nil, fail(err)
 		}
 	}
 	args := []string{"commit", "-F", "-", "--only"}
@@ -156,12 +162,92 @@ func (r *repo) commitPaths(ctx context.Context, in commitIn, paths []string) (ou
 	}
 	out, runErr := r.try(ctx, spec{args: args, paths: paths, stdin: in.Message})
 	if runErr != nil {
-		return out, fail(runErr)
+		return out, nil, fail(runErr)
 	}
 	if out.failed() {
-		return out, fail(r.commitFailure(ctx, out))
+		cause := r.commitFailure(ctx, out)
+		if cause.Code == contract.ResourceNotFound || cause.Code == contract.InvalidState {
+			if lost := r.lostEntries(ctx, ":", paths, created); len(lost) > 0 {
+				cause = contract.Errorf(contract.ConcurrentModification,
+					"the intent-to-add entry this call had just added for %s left the staging area during the call; the file on disk is unchanged; retry (git said: %s)", lost[0], tail(out))
+			}
+		}
+		return out, nil, fail(r.raced(ctx, cause, out, base, in.Message))
 	}
-	return out, nil
+	return out, r.lostEntries(ctx, "HEAD", paths, created), nil
+}
+
+// lostEntries lists the created entries that are not in the index (where ":") or in the tree of
+// a commit. Such an entry left the staging area during the call. The known cause: git commit
+// --only reads the index before it takes index.lock (prepare_index in builtin/commit.c) and then
+// writes what it read back, so a git commit --only of a process that git-mcp's repository lock
+// does not cover can write an older index over this call's git add --intent-to-add. git then says
+// that the path did not match or that nothing changed, or, when other paths had changes, the
+// commit lands without it. The file stays on disk, untracked.
+func (r *repo) lostEntries(ctx context.Context, where string, paths, created []string) []string {
+	if len(created) == 0 {
+		return nil
+	}
+	args := []string{"ls-files", "-z"}
+	if where != ":" {
+		args = []string{"ls-tree", "-r", "-z", "--name-only", where}
+	}
+	known, err := r.readAll(ctx, spec{args: args, paths: paths})
+	if err != nil {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, p := range splitNul(known) {
+		have[p] = true
+	}
+	var lost []string
+	for _, p := range created {
+		if !have[p] {
+			lost = append(lost, p)
+		}
+	}
+	return lost
+}
+
+// emptyMessageAbort is git's answer when the message it read back from .git/COMMIT_EDITMSG is
+// empty. Every commit in the repository writes that one file, so a concurrent commit can empty it
+// under this one.
+const emptyMessageAbort = "Aborting commit due to empty commit message"
+
+// raced turns a failure that a concurrent commit explains into CONCURRENT_MODIFICATION, when HEAD
+// moved during the call: nothing left to commit, or an empty message read back from the shared
+// COMMIT_EDITMSG. Without a move, the error stays as it is, and so does an empty-message abort
+// for a message that has only comment lines, which commit.cleanup=strip empties.
+func (r *repo) raced(ctx context.Context, cause *contract.Error, out output, base, message string) *contract.Error {
+	emptied := strings.Contains(out.stderr, emptyMessageAbort)
+	if cause.Code != contract.InvalidState && !emptied {
+		return cause
+	}
+	if emptied && message != "" && !r.hasContent(ctx, message) {
+		return cause
+	}
+	if moved := r.movedDuring(ctx, base); moved != nil {
+		return moved
+	}
+	return cause
+}
+
+// hasContent tells whether a message keeps a line once the comment lines are stripped, as
+// commit.cleanup=strip does. The comment prefix is core.commentString or core.commentChar, "#" by
+// default; with "auto" git picks one the message does not use, so nothing is a comment.
+func (r *repo) hasContent(ctx context.Context, message string) bool {
+	prefix := "#"
+	for _, key := range []string{"core.commentChar", "core.commentString"} {
+		if out, err := r.try(ctx, spec{args: []string{"config", "--get", key}, readOnly: true}); err == nil && !out.failed() {
+			prefix = strings.TrimRight(out.stdout, "\n")
+		}
+	}
+	for _, line := range strings.Split(message, "\n") {
+		if strings.TrimSpace(line) != "" && (prefix == "auto" || prefix == "" || !strings.HasPrefix(line, prefix)) {
+			return true
+		}
+	}
+	return false
 }
 
 // intentToAdd lists the entries of paths that are intent-to-add, from git ls-files --debug, whose
@@ -352,6 +438,7 @@ func (s *service) createCommit(ctx context.Context, _ *contract.Call, r *repo, i
 	}
 	res := contract.Result{Resources: []string{r.display()}}
 	before := r.head(ctx)
+	base := cmp.Or(in.ExpectedHead, before)
 	if len(in.Paths) > 0 {
 		paths, e := r.repoPaths(in.Paths)
 		if e != nil {
@@ -361,7 +448,7 @@ func (s *service) createCommit(ctx context.Context, _ *contract.Call, r *repo, i
 			return contract.Fail("Operation in progress", contract.Errorf(contract.InvalidState, "a %s is in progress, which git does not allow a commit of selected paths in; stage with git_stage_files and commit without paths", op))
 		}
 		res.Resources = append(res.Resources, paths...)
-		out, err := r.commitPaths(ctx, in, paths)
+		out, missing, err := r.commitPaths(ctx, in, paths, base)
 		if ctx.Err() != nil {
 			return r.interrupted(ctx, "commit", before, res, r.ourCommit(ctx, before, in.Message, paths))
 		}
@@ -369,10 +456,21 @@ func (s *service) createCommit(ctx context.Context, _ *contract.Call, r *repo, i
 			res.Summary, res.Errors = "The commit failed", []*contract.Error{err}
 			return res
 		}
-		return r.committed(ctx, res, out)
+		res = r.committed(ctx, res, out)
+		if len(missing) > 0 {
+			// The commit landed, so the call succeeded; it says plainly what the commit lacks.
+			res.Data.(map[string]any)["not_committed"] = missing
+			res.Summary += fmt.Sprintf(", but without %d new file(s)", len(missing))
+			res.Warnings = append(res.Warnings, fmt.Sprintf("the commit landed without %s: the intent-to-add entries this call had added left the staging area during the call. The files are unchanged on disk and untracked; commit them with another git_create_commit with paths", strings.Join(missing, ", ")))
+		}
+		return res
 	}
 	if !in.AllowEmpty && !r.hasStagedChanges(ctx) && r.inProgress(ctx) == opNone {
-		return contract.Fail("Nothing to commit", contract.Errorf(contract.InvalidState, "nothing is staged; stage files with git_stage_files first"))
+		if e := r.movedDuring(ctx, base); e != nil {
+			return contract.Fail("HEAD moved", e)
+		}
+		return contract.Fail("Nothing to commit", contract.Errorf(contract.InvalidState,
+			"nothing is staged; stage files with git_stage_files first. If you staged files, another process may have committed them: check git_get_log, and pass expected_head so that such a race reports CONCURRENT_MODIFICATION"))
 	}
 	args := []string{"commit", "-F", "-"}
 	if in.AllowEmpty {
@@ -387,10 +485,23 @@ func (s *service) createCommit(ctx context.Context, _ *contract.Call, r *repo, i
 		return res
 	}
 	if out.failed() {
-		res.Summary, res.Errors = "The commit failed", []*contract.Error{r.commitFailure(ctx, out)}
+		res.Summary, res.Errors = "The commit failed", []*contract.Error{r.raced(ctx, r.commitFailure(ctx, out), out, base, in.Message)}
 		return res
 	}
 	return r.committed(ctx, res, out)
+}
+
+// movedDuring reports a HEAD that moved since before: expected_head, or the HEAD the call read
+// when it started. A commit without paths commits the whole staging area, which all processes
+// share, so a commit of another process in between, or of a hook, takes what was staged with it,
+// and git then finds nothing to commit. That is a concurrent change, not a state the caller made.
+func (r *repo) movedDuring(ctx context.Context, before string) *contract.Error {
+	head := r.head(ctx)
+	if head == before {
+		return nil
+	}
+	return contract.Errorf(contract.ConcurrentModification,
+		"HEAD moved from %s to %s during the call, and the commit that moved it may hold what was staged. Read git_get_status and git_get_log before you stage and commit again", shortSHA(before), shortSHA(head))
 }
 
 func (r *repo) committed(ctx context.Context, res contract.Result, out output) contract.Result {
@@ -493,7 +604,7 @@ func (s *service) amendCommit(ctx context.Context, _ *contract.Call, r *repo, in
 		return res
 	}
 	if out.failed() {
-		res.Summary, res.Errors = "The amend failed", []*contract.Error{r.commitFailure(ctx, out)}
+		res.Summary, res.Errors = "The amend failed", []*contract.Error{r.raced(ctx, r.commitFailure(ctx, out), out, old, in.Message)}
 		return res
 	}
 	data := r.commitResult(ctx)

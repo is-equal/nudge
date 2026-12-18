@@ -77,7 +77,8 @@ func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) 
 func defaultStateDir(name string) string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
-		dir = os.TempDir()
+		// The temporary folder is shared, so the fallback is per user.
+		return filepath.Join(os.TempDir(), fmt.Sprintf("nudge-%d", os.Getuid()), name)
 	}
 	return filepath.Join(dir, "nudge", name)
 }

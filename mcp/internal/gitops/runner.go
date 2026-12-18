@@ -31,6 +31,8 @@ type spec struct {
 	filePaths bool
 	// stdout, when set, receives the output as a stream and nothing is capped or kept.
 	stdout io.Writer
+	// lock, when set, records the pid of git while it runs, see repoLock.track.
+	lock *repoLock
 }
 
 type output struct {
@@ -99,7 +101,15 @@ func (s *service) try(ctx context.Context, dir string, sp spec) (output, *contra
 		cmd.Stdout = sp.stdout
 	}
 
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if sp.lock != nil {
+			// The record is cleared after reapGroup too, which waits for a cancelled git's group.
+			sp.lock.track(cmd.Process.Pid)
+			defer sp.lock.track(0)
+		}
+		err = cmd.Wait()
+	}
 	out := output{stdout: string(stdout.buf), stderr: string(stderr.buf), truncated: stdout.truncated}
 	if ctx.Err() != nil {
 		reapGroup(cmd)
@@ -142,6 +152,12 @@ func gitEnvironment(base []string, sp spec) []string {
 		}
 	}
 	pairs := append([][2]string{{"safe.bareRepository", "explicit"}}, sp.config...)
+	if !sp.readOnly {
+		// Auto maintenance that a write command starts runs in the foreground, inside the
+		// repository lock, so it never repacks while the next git-mcp write runs. It still runs
+		// as the person configured it.
+		pairs = append(pairs, [2]string{"gc.autoDetach", "false"}, [2]string{"maintenance.autoDetach", "false"})
+	}
 	env := append([]string{}, base...)
 	for _, p := range pairs {
 		env = append(env, "GIT_CONFIG_KEY_"+strconv.Itoa(count)+"="+p[0], "GIT_CONFIG_VALUE_"+strconv.Itoa(count)+"="+p[1])
@@ -154,6 +170,7 @@ func gitEnvironment(base []string, sp spec) []string {
 
 func (r *repo) try(ctx context.Context, sp spec) (output, *contract.Error) {
 	sp.extraEnv = append(append([]string{}, sp.extraEnv...), r.env...)
+	sp.lock = r.lock
 	return r.s.try(ctx, r.top, sp)
 }
 

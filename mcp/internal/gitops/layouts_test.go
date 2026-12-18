@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -242,9 +243,47 @@ func TestARefLockAndAConfigLockAreConcurrentModifications(t *testing.T) {
 
 func TestConcurrentCommitsFromTwoServersFailOnlyAsRetryableConcurrentModification(t *testing.T) {
 	t.Parallel()
+	concurrentCommits(t, 2, 15, false, false)
+}
+
+// A stage, then a commit without paths, races the same from another server. The staging area is
+// shared, so one server's commit may take the other's staged file; with expected_head, that is a
+// retryable CONCURRENT_MODIFICATION and never INVALID_STATE.
+func TestConcurrentStageAndCommitFromTwoServersFailOnlyAsRetryableConcurrentModification(t *testing.T) {
+	t.Parallel()
+	concurrentCommits(t, 2, 15, true, false)
+}
+
+// TestConcurrentCommitsStress runs the same race longer, with more servers and with auto
+// maintenance on, to catch a rare interleaving: GIT_MCP_STRESS=<commits per server>, for example
+// 200.
+func TestConcurrentCommitsStress(t *testing.T) {
+	each, _ := strconv.Atoi(os.Getenv("GIT_MCP_STRESS"))
+	if each <= 0 {
+		t.Skip("set GIT_MCP_STRESS=<commits per server> to run")
+	}
+	t.Parallel()
+	concurrentCommits(t, 3, each, false, true)
+	concurrentCommits(t, 3, each, true, true)
+}
+
+// concurrentCommits commits new files from several servers at once, with paths or, with staged,
+// with git_stage_files and then a commit with expected_head. Each call must succeed or fail with a
+// retryable CONCURRENT_MODIFICATION, and the log must hold every commit that succeeded. With
+// maintenance, the repository runs auto gc and auto maintenance often, which the isolated test
+// config turns off elsewhere.
+func concurrentCommits(t *testing.T, count, each int, staged, maintenance bool) {
+	t.Helper()
 	dir := seededRepo(t)
-	servers := []*mcptest.Client{connect(t, dir), connect(t, dir)}
-	const each = 15
+	if maintenance {
+		git(t, dir, "config", "gc.auto", "20")
+		git(t, dir, "config", "gc.autoPackLimit", "2")
+		git(t, dir, "config", "maintenance.auto", "true")
+	}
+	var servers []*mcptest.Client
+	for range count {
+		servers = append(servers, connect(t, dir))
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	succeeded, retryable := 0, 0
@@ -256,7 +295,21 @@ func TestConcurrentCommitsFromTwoServersFailOnlyAsRetryableConcurrentModificatio
 			for i := 0; i < each; i++ {
 				name := fmt.Sprintf("f-%d-%d.txt", n, i)
 				write(t, dir, name, "x\n")
-				r, err := c.TryCall(context.Background(), "git_create_commit", args{"message": "feat: " + name, "paths": []string{name}})
+				call := args{"message": "feat: " + name, "paths": []string{name}}
+				if staged {
+					head := git(t, dir, "rev-parse", "HEAD")
+					r, err := c.TryCall(context.Background(), "git_stage_files", args{"paths": []string{name}})
+					if err == nil && !r.Success && r.HasError(contract.ConcurrentModification) {
+						continue
+					} else if err != nil || !r.Success {
+						mu.Lock()
+						bad = append(bad, fmt.Sprintf("stage: %v %+v", err, r.Errors))
+						mu.Unlock()
+						continue
+					}
+					call = args{"message": "feat: " + name, "expected_head": head}
+				}
+				r, err := c.TryCall(context.Background(), "git_create_commit", call)
 				mu.Lock()
 				switch {
 				case err != nil:

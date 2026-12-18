@@ -226,6 +226,11 @@ func connect(t *testing.T, roots ...string) *mcptest.Client {
 
 func connectWith(t *testing.T, cfg contract.Config, opts gitops.Options, _ ...string) *mcptest.Client {
 	t.Helper()
+	if cfg.StateDir == "" {
+		// Every server of the test process shares one state directory, as servers with the
+		// default --state-dir do, so they share the repository locks.
+		cfg.StateDir = filepath.Join(isolatedHome, "state")
+	}
 	s, err := contract.NewServer(cfg, "test", &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)

@@ -16,6 +16,11 @@ type repo struct {
 	// env is added to every command of this repo value; the merge preview uses it to write to a
 	// temporary object directory.
 	env []string
+	// common is the real path of the common git directory, which linked worktrees share; it keys
+	// the repository lock.
+	common string
+	// lock is the repository lock that a write call holds, nil in a read-only call.
+	lock *repoLock
 }
 
 // openRepo resolves the repo argument. The directory must be inside a root even after symlinks,
@@ -46,7 +51,11 @@ func (s *service) openRepo(ctx context.Context, arg string) (*repo, *contract.Er
 	if !s.genuineGitDir(top, lines[1], lines[2]) {
 		return nil, contract.Errorf(contract.RepositoryNotFound, "%s is not a repository: its git directory is not the .git of its work tree", s.srv.Roots.Display(dir, "")).On(arg)
 	}
-	return &repo{s: s, top: top}, nil
+	common := lines[2]
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(top, common)
+	}
+	return &repo{s: s, top: top, common: realOrClean(common)}, nil
 }
 
 // genuineGitDir accepts three layouts, each tied to a real repository inside a root:

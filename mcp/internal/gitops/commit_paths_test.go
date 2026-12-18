@@ -194,6 +194,61 @@ func TestACommitWithPathsKeepsAnotherCommitThatLandedBeforeGitStarted(t *testing
 	}
 }
 
+// git commit --only reads the index before it takes index.lock, then writes what it read. Another
+// process's commit that read the index before this call's git add --intent-to-add drops the new
+// entry. The wrapper writes that older index (HEAD's, here) just before this call's commit runs.
+func TestAnIntentToAddEntryThatAnotherCommitDroppedIsARetryableConcurrentModification(t *testing.T) {
+	dir := seededRepo(t)
+	marker := wrapGit(t, `( [ "$1" = commit ] || [ "$2" = commit ] )`, `unset GIT_INDEX_FILE GIT_CONFIG_COUNT; cd `+dir+` && $REAL read-tree HEAD`)
+	write(t, dir, "x.txt", "x\n")
+	c := connect(t, dir)
+	r := c.Call("git_create_commit", args{"message": "feat: x", "paths": []string{"x.txt"}})
+	if !fileExists(marker) {
+		t.Fatal("the race did not fire")
+	}
+	wantCode(t, r, contract.ConcurrentModification)
+	if !r.Errors[0].Retryable {
+		t.Fatalf("want a retryable error, got %+v", r.Errors)
+	}
+	if got := git(t, dir, "status", "--porcelain"); got != "?? x.txt" {
+		t.Fatalf("status = %q, want x.txt untracked as before the call", got)
+	}
+	ok(t, c, "git_create_commit", args{"message": "feat: x", "paths": []string{"x.txt"}})
+	if got := git(t, dir, "ls-tree", "--name-only", "HEAD", "x.txt"); got != "x.txt" {
+		t.Fatalf("the retry did not commit x.txt: %q", got)
+	}
+}
+
+// A commit without paths commits the whole staging area, which every process shares. Another
+// process that commits in between takes this call's staged file with it. The wrapper runs that
+// commit just before the call's check of the staging area, then just before git commit.
+func TestAnotherCommitThatTookTheStagedChangesIsAConcurrentModification(t *testing.T) {
+	for name, when := range map[string]string{
+		"before the check of the staging area": `case " $* " in *" diff --cached --quiet "*) true;; *) false;; esac`,
+		"before git commit":                    `( [ "$1" = commit ] || [ "$2" = commit ] )`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := seededRepo(t)
+			c := connect(t, dir)
+			write(t, dir, "x.txt", "x\n")
+			ok(t, c, "git_stage_files", args{"paths": []string{"x.txt"}})
+			head := git(t, dir, "rev-parse", "HEAD")
+			marker := wrapGit(t, when, `unset GIT_INDEX_FILE GIT_CONFIG_COUNT; cd `+dir+` && $REAL commit -q -m "other: takes x"`)
+			r := c.Call("git_create_commit", args{"message": "feat: x", "expected_head": head})
+			if !fileExists(marker) {
+				t.Fatal("the race did not fire")
+			}
+			wantCode(t, r, contract.ConcurrentModification)
+			if !r.Errors[0].Retryable {
+				t.Fatalf("want a retryable error, got %+v", r.Errors)
+			}
+			if got := git(t, dir, "ls-tree", "--name-only", "HEAD", "x.txt"); got != "x.txt" {
+				t.Fatalf("x.txt is not in the other commit: %q", got)
+			}
+		})
+	}
+}
+
 func TestATimeoutAfterTheRefUpdateReportsTheCommitAndLeavesNoStagedRevert(t *testing.T) {
 	t.Parallel()
 	dir := seededRepo(t)
@@ -333,3 +388,104 @@ func TestACommitOfANewFolderLargerThanTheOutputCapCommitsEveryFile(t *testing.T)
 func pad3(i int) string { s := "00" + itoa(i); return s[len(s)-3:] }
 
 func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
+
+// A stale index write of an outside git process drops this call's intent-to-add entry of d/n.txt.
+// When d/t.txt has a change, the commit lands without n.txt: the call succeeds and says so. When
+// it has none, git finds nothing to commit, which is a concurrent modification.
+func TestACommitThatLostANewFileToAnotherProcessSaysSo(t *testing.T) {
+	for name, changed := range map[string]bool{"with another change": true, "without another change": false} {
+		t.Run(name, func(t *testing.T) {
+			dir := seededRepo(t)
+			commitFile(t, dir, "d/t.txt", "one\n", "feat: t")
+			if changed {
+				write(t, dir, "d/t.txt", "two\n")
+			}
+			write(t, dir, "d/n.txt", "new\n")
+			marker := wrapGit(t, `( [ "$1" = commit ] || [ "$2" = commit ] )`, `unset GIT_INDEX_FILE GIT_CONFIG_COUNT; cd `+dir+` && $REAL update-index --force-remove -- d/n.txt`)
+			r := connect(t, dir).Call("git_create_commit", args{"message": "feat: d", "paths": []string{"d"}})
+			if !fileExists(marker) {
+				t.Fatal("the race did not fire")
+			}
+			if git(t, dir, "status", "--porcelain", "--", "d/n.txt") != "?? d/n.txt" {
+				t.Fatal("d/n.txt is not untracked after the call")
+			}
+			if !changed {
+				wantCode(t, r, contract.ConcurrentModification)
+				return
+			}
+			if !r.Success {
+				t.Fatalf("the commit landed, but the call failed: %+v", r.Errors)
+			}
+			if got := field[[]any](t, r, "not_committed"); len(got) != 1 || got[0] != "d/n.txt" {
+				t.Fatalf("not_committed = %v, want [d/n.txt]", got)
+			}
+			if len(r.Warnings) == 0 || !strings.Contains(strings.Join(r.Warnings, " "), "d/n.txt") {
+				t.Fatalf("no warning names d/n.txt: %v", r.Warnings)
+			}
+			if got := git(t, dir, "show", "HEAD:d/t.txt"); got != "two" {
+				t.Fatalf("d/t.txt in HEAD = %q", got)
+			}
+		})
+	}
+}
+
+// git lists an embedded repository as "sub/" and indexes it as "sub". A typo next to it is an
+// unknown path, not a race, and the failed commit leaves sub untracked as before.
+func TestAnEmbeddedRepositoryNextToAnUnknownPathIsNotARaceAndIsNotLeftStaged(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, sub, "init", "-q")
+	commitFile(t, sub, "s.txt", "s\n", "feat: s")
+	wantCode(t, connect(t, dir).Call("git_create_commit", args{"message": "feat: sub", "paths": []string{"sub", "typo.txt"}}), contract.ResourceNotFound)
+	if got := git(t, dir, "status", "--porcelain"); got != "?? sub/" {
+		t.Fatalf("status = %q, want sub untracked as before", got)
+	}
+}
+
+// Every commit writes the shared .git/COMMIT_EDITMSG, so a concurrent commit can leave it empty
+// under this one, and git aborts. The commit-msg hook plays the other process: it empties the file
+// and, in the race, moves HEAD.
+func TestAnEmptyMessageAbortIsAConcurrentModificationOnlyWhenHeadMoved(t *testing.T) {
+	for name, moves := range map[string]bool{"HEAD moved": true, "HEAD stayed": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := seededRepo(t)
+			body := ": > \"$1\"\n"
+			if moves {
+				body += "unset GIT_INDEX_FILE\nc=$(git commit-tree HEAD^{tree} -p HEAD -m other) && git update-ref HEAD $c\n"
+			}
+			hook(t, dir, "commit-msg", body)
+			write(t, dir, "x.txt", "x\n")
+			c := connect(t, dir)
+			ok(t, c, "git_stage_files", args{"paths": []string{"x.txt"}})
+			r := c.Call("git_create_commit", args{"message": "feat: x"})
+			if moves {
+				wantCode(t, r, contract.ConcurrentModification)
+				return
+			}
+			if r.Success || r.HasError(contract.ConcurrentModification) {
+				t.Fatalf("want the commit's own error, got %+v", r)
+			}
+		})
+	}
+}
+
+// commit.cleanup=strip empties a message of comment lines, and git aborts with "empty commit
+// message". That is the message's fault, not a race, even when HEAD moved during the call.
+func TestAMessageOfOnlyCommentsKeepsItsErrorEvenWhenHeadMoved(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "config", "commit.cleanup", "strip")
+	hook(t, dir, "commit-msg", "unset GIT_INDEX_FILE\nc=$(git commit-tree HEAD^{tree} -p HEAD -m other) && git update-ref HEAD $c\n")
+	write(t, dir, "x.txt", "x\n")
+	c := connect(t, dir)
+	ok(t, c, "git_stage_files", args{"paths": []string{"x.txt"}})
+	r := c.Call("git_create_commit", args{"message": "# only a comment\n"})
+	if r.Success || r.HasError(contract.ConcurrentModification) {
+		t.Fatalf("want the message's own error, got %+v", r)
+	}
+}

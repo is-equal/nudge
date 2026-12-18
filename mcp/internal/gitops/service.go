@@ -84,6 +84,13 @@ func addTool[In hasRepo](s *service, t contract.Tool, h func(ctx context.Context
 		if err != nil {
 			return contract.Fail("Repository not available", err)
 		}
+		if t.Effect != contract.ReadOnly {
+			release, err := s.lockRepo(ctx, r)
+			if err != nil {
+				return contract.Fail("Repository busy", err)
+			}
+			defer release()
+		}
 		return h(ctx, c, r, in)
 	})
 }
