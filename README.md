@@ -107,6 +107,9 @@ the project.
 | `mcp/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `mcp/docs/` describes their tools and contract |
 | `tests/` | Unit tests of the doctor, the sync script and the docs scripts |
 | `scripts/check.sh` | Runs every check of the kit: manifests, skills, tests and the MCP servers |
+| `scripts/next_version.py`, `scripts/build_release.sh` | Decide the next release version and build the MCP server binaries for every system |
+| `.github/workflows/release.yml` | Checks every push to `main` and releases when the commits call for it |
+| `.github/dependabot.yml` | Weekly updates of the CI actions and the Go module, after a 7-day cooldown |
 | `plugin.json` | The Agent Plugins manifest, read by Codex |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
 | `.agents/plugins/marketplace.json` | The Codex marketplace |
@@ -114,6 +117,24 @@ the project.
 ## Check
 
 Run `scripts/check.sh` before a commit. It needs Python 3 and Go 1.25 or later.
+
+## Release
+
+Every push to `main` runs the checks on Linux. When they pass and a commit since the last tag
+calls for a release, the workflow tags the version and publishes a GitHub release with the
+binaries of git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and their
+`SHA256SUMS`. There is no release branch and no pull request.
+
+The commit types decide the version (Conventional Commits, Semantic Versioning):
+
+| Commits since the last tag | Release |
+|---|---|
+| `feat!:`, or a `BREAKING CHANGE:` footer | major; minor before 1.0.0 |
+| `feat:` | minor |
+| `fix:`, `perf:` | patch |
+| only `chore:`, `docs:`, `test:`, `ci:`, `refactor:`, `build:`, `style:` | none |
+
+`python3 scripts/next_version.py` prints the version that the next push would release.
 
 ## Status
 

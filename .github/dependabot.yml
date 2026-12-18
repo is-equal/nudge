@@ -1,0 +1,29 @@
+# Dependabot keeps the CI actions and the Go module of the MCP servers up to date. The Python
+# scripts use only the standard library, so they have nothing to update.
+# The cooldown waits before proposing a new release, because a new release can be malicious
+# (templates/rules/dependencies.md); a security update skips it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: gomod
+    directory: /mcp
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-modules:
+        patterns: ["*"]
+    commit-message:
+      prefix: fix
