@@ -6,7 +6,7 @@ description: Checks a project's agent instruction files (AGENTS.md or CLAUDE.md,
   a project that already uses nudge, or before a commit that touches agent files. Don't use it on
   a project without nudge (use the setup skill), to bring the kit copies up to date (use the
   update skill), or to review code, docs or tests.
-compatibility: Requires Python 3 and git.
+compatibility: Requires the nudge CLI (the kit's install script) and git.
 ---
 
 # Doctor
@@ -16,8 +16,11 @@ Arguments: `[ai] [PATH] [--changed]`. Only the `ai` layer exists now; the `docs`
 
 ## Steps
 
-1. Run the script from the project root:
-   `python3 <this skill's folder>/scripts/doctor.py ai [PATH] [--changed]`.
+1. Run the CLI from the project root:
+   `nudge doctor ai [PATH] [--changed] --kit <this skill's folder>/../..`.
+   `nudge` must be on `PATH`. If it is missing, or its first line warns that it is older than the
+   kit, show the person the install command for their system from the kit's README (Install) and
+   let them run it; run it yourself only after their explicit OK.
    It writes nothing, and it exits with 1 when it finds an error. It finds the layout itself
    from the file with nudge blocks: `AGENTS.md` and `.agents/`, or, for a project that uses only
    Claude Code, `CLAUDE.md` and `.claude/`. It checks only the files of the agent tools that the line `Agent tools: ...` names,

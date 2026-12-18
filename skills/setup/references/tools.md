@@ -56,8 +56,28 @@ Plugin declaration, in `.claude/settings.json` (merge into the file; never repla
   folder. Enabling the plugin does not download it: each collaborator runs
   `claude plugin install nudge@nudge --scope project` once per clone.
 
+MCP servers, in the same `.claude/settings.json`: one more `enabledPlugins` entry per chosen
+server, `"nudge-filesystem@nudge": true` and `"nudge-git@nudge": true`. The plugin starts its
+server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
+`mcp__plugin_nudge-filesystem_filesystem__<tool>` and `mcp__plugin_nudge-git_git__<tool>`.
+
+Required MCP servers: `permissions.deny` in `.claude/settings.json`. A bare tool name removes the
+tool from Claude.
+
+- filesystem-mcp: `"Edit"`, `"Write"`, `"NotebookEdit"`, `"Grep"`, `"Glob"`. `Read` stays,
+  because it is the only tool that shows images and PDFs, and a deny rule cannot keep those and
+  block text files; a line in `CLAUDE.md` asks for `filesystem_read_files` for text.
+- git-mcp: `"Bash(git *)"`. A prefix rule does not stop `sh -c "git ..."`, so it nudges and does
+  not enforce.
+- The shell, if the person chooses: `"Bash"`. Then the agent cannot run tests or builds either.
+
 Sources:
 
+- MCP servers of a plugin (`.mcp.json` at the plugin root, `${CLAUDE_PLUGIN_ROOT}`,
+  `${CLAUDE_PROJECT_DIR}`, tool names `mcp__plugin_<plugin>_<server>__<tool>`):
+  https://code.claude.com/docs/en/mcp and https://code.claude.com/docs/en/plugins/manifest-reference
+- Deny rules ("A bare tool name like `Bash` removes the tool from Claude's context entirely"):
+  https://code.claude.com/docs/en/permissions
 - `AGENTS.md` and `CLAUDE.md` ("An `AGENTS.md` and a `CLAUDE.md` ... Your `CLAUDE.md` files
   only"): https://code.claude.com/docs/en/memory, section "AGENTS.md"
 - Settings files and trust: https://code.claude.com/docs/en/settings
@@ -91,8 +111,41 @@ enabled = true
   marketplace installs it on its own (unverified). If a collaborator's Codex does not list the
   plugin, they run `codex plugin marketplace add is-equal/nudge` once.
 
+MCP servers, in the same `.codex/config.toml`, one table per chosen server:
+
+```toml
+[plugins."nudge-filesystem@nudge"]
+enabled = true
+
+[plugins."nudge-git@nudge"]
+enabled = true
+```
+
+The plugin starts its server in the plugin folder; on the first call the server takes the
+project folder from the session (`docs/mcp/contract.md` of the kit).
+
+Required MCP servers, in the same file:
+
+```toml
+sandbox_mode = "read-only"
+```
+
+- The read-only sandbox blocks `apply_patch` and the shell's writes. The MCP servers run outside
+  the sandbox, so their writes still work.
+- The shell, if the person chooses: `[features]` `shell_tool = false`. Without it the agent can
+  still read files with the shell; with it the agent cannot run tests or builds.
+- Codex asks before an MCP tool that changes files. `[plugins."nudge-filesystem@nudge".mcp_servers.filesystem]`
+  `default_tools_approval_mode = "approve"` skips that question; offer it as a choice, never by
+  default. In `codex exec` such a call is cancelled without it.
+- Another MCP server or app that can touch files, such as a `node_repl` from the ChatGPT app,
+  stays available; list the ones the person's config has, by name only, and let them decide.
+
 Sources:
 
+- MCP servers of a plugin and `plugins.<plugin>.mcp_servers.<server>`:
+  https://developers.openai.com/codex/mcp and https://developers.openai.com/codex/plugins/build
+- `sandbox_mode`, `features.shell_tool`, `default_tools_approval_mode`:
+  https://developers.openai.com/codex/config-reference
 - `marketplaces.<name>.source_type` (`git | local`), `marketplaces.<name>.source`,
   `plugins.<plugin>.enabled`, trusted projects:
   https://developers.openai.com/codex/config-reference
@@ -113,8 +166,40 @@ Plugin: no project declaration. Each person installs the plugin once with
 `agy plugin install https://github.com/is-equal/nudge`, because a workspace plugin is a
 committed copy of the plugin folder, which goes out of date.
 
+MCP servers: no project declaration, as for the plugin. Each person installs each chosen server
+once: `agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nudge-filesystem`
+and `.../plugins/nudge-git`. The server asks Antigravity for the workspace folder on its first
+call.
+
+Required MCP servers: a `PreToolUse` hook in `.agents/hooks.json` that denies the native tools
+that write files, and the shell if the person chooses. Merge it into the file:
+
+```json
+{
+  "nudge-mcp-required": {
+    "PreToolUse": [
+      {
+        "matcher": "^(write_file|edit_file)$",
+        "hooks": [{ "type": "command", "command": "echo '{\"decision\": \"deny\", \"reason\": \"this project changes files with filesystem-mcp\"}'", "timeout": 10 }]
+      }
+    ]
+  }
+}
+```
+
+- `read_file` stays: Antigravity reads the schema of an MCP tool with it, from
+  `~/.gemini/antigravity-cli/mcp/`, before the first call of that tool (seen on 2026-12-18), and it
+  is the tool for images.
+- The shell: add `run_command` to the matcher, if the person chooses.
+- A hook that fails lets the call through, and the `echo` command needs a Unix shell; on Windows
+  say that the hook does not block.
+
 Sources:
 
+- Plugins in a subfolder of a repository: `agy plugin validate --help`
+- MCP servers of a plugin (`mcp_config.json`, `${PLUGIN_ROOT}`): https://antigravity.google/docs/build-plugins
+- Hook names, regular-expression matchers, the deny output and "fail open":
+  https://antigravity.google/docs/hooks
 - `AGENTS.md` and `GEMINI.md` in the workspace:
   https://antigravity.google/docs/customization-discovery
 - Plugins, workspace and global install: https://antigravity.google/docs/plugins

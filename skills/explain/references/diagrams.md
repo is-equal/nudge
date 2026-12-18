@@ -50,8 +50,8 @@ different in each viewer. Copy the pieces of [svg-snippets.md](svg-snippets.md).
 
 ## Verification
 
-Run `check_svg.py --png <scratch> <file>`, which checks the file rules, estimates the layout and
-renders a PNG. Then open the PNG:
+Run `nudge explain check-svg --png <scratch> <file>`, which checks the file rules, estimates the
+layout and renders a PNG. Then open the PNG:
 
 1. No text overlaps another text or a line.
 2. No line crosses a box or a label.

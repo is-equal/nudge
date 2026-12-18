@@ -3,7 +3,7 @@
 Standard pieces of a hand-written SVG diagram. The colors, the font and the sizes are those of
 [diagrams.md](diagrams.md); use the values of the project's diagram conventions instead when
 they differ. Check a new file with
-`python3 <this skill's folder>/scripts/check_svg.py --png <scratch> <file>`.
+`nudge explain check-svg --png <scratch> <file>`.
 Replace `xx` with the file's own id prefix, a short form of the file name (`lg` for a legend).
 
 ## Root, title, marker and background

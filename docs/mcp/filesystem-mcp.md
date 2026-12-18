@@ -7,8 +7,9 @@ The envelope, the error codes, the shared flags and the audit log are in [contra
 filesystem-mcp --root /path/to/project
 ```
 
-The `nudge-filesystem` plugin of the kit starts it for Claude Code, Codex and Antigravity, and downloads the
-binary of its own version from the GitHub release (`plugins/nudge-filesystem/`). Without `--root` the
+The `nudge-filesystem` plugin of the kit starts it for Claude Code, Codex and Antigravity
+(`plugins/nudge-filesystem/`): it runs the installed `filesystem-mcp` from `PATH` with `--expect-version`, its own
+version, and an older server warns once ([contract.md](contract.md#the-version-the-plugin-expects)). Without `--root` the
 server takes the project folder from the client ([contract.md](contract.md#the-project-folder-from-the-client)).
 
 ## Tools

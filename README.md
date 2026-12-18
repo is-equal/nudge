@@ -35,13 +35,14 @@ in the project's Claude Code and Codex settings, so each collaborator is offered
 
 | Skill | When |
 |---|---|
-| setup (`/nudge:setup` in Claude Code) | A project without nudge, or to add or remove an agent tool. It reads the project, asks which agent tools it supports and only what it could not find, shows the diff and writes after your OK. |
+| setup (`/nudge:setup` in Claude Code) | A project without nudge, or to add or remove an agent tool. It reads the project, asks which agent tools it supports and only what it could not find, shows the diff and writes after your OK. It also offers the MCP servers. |
 | update (`/nudge:update`) | After the plugin updates, or when the doctor reports drift from the kit. |
 | doctor (`/nudge:doctor`) | To check the agent files, for example before a commit that changes them. |
 | explain (`/nudge:explain`) | To understand or explain a plan, a concept, the project or a change: diagram first, macro to micro, every fact checked against the code. The result goes where you want it (an answer, an artifact, a page, slides, or the project's docs in their own format); saving it is your choice. It also checks docs links and diagrams, and restructures pages. |
 
-The doctor script also runs alone, for example in CI:
-`python3 skills/doctor/scripts/doctor.py ai PATH [--changed]` (exit code 1 on an error).
+The skills run the `nudge` CLI for their deterministic part (see Install). The doctor also runs
+alone, for example in CI: `nudge doctor ai PATH [--changed] --kit KIT` (exit code 1 on an error),
+where KIT is the kit root (a clone, or the plugin folder).
 
 ## Layouts and agent tools
 
@@ -57,9 +58,9 @@ only the files of the project's tools.
 1. Update the plugin (Claude Code does it in the background when the marketplace has
    auto-update on).
 2. Run the update skill in the project. It shows the diff of the kit blocks and the generic
-   rules, explains the changes and writes them after your OK. The script also runs alone:
-   `python3 skills/update/scripts/sync.py [--check | --apply] [PATH]` (`--check` exits with 1
-   when a copy differs from the kit).
+   rules, explains the changes and writes them after your OK. The CLI also runs alone:
+   `nudge sync [--check | --apply] [PATH] --kit KIT` (`--check` exits with 1 when a copy differs
+   from the kit).
 
 The doctor has only the `ai` layer now (agent files). The `docs`, `code` and `tests` layers come
 later; the explain skill checks docs links and diagrams.
@@ -73,10 +74,57 @@ project's conventions and follows them, and shapes the content with public model
 what the reader needs, the C4 model for the level and the diagrams, and arc42 for the questions
 that help to understand a system (`skills/explain/references/models.md`). The models never set
 the format: the result goes where the person wants it, and keeping it in the project's docs is
-their choice. The skill creates no template in the project. The scripts in
-`skills/explain/scripts/` check links, SVG diagrams and
-splits. They keep no config file: the project's values are flags, and the agent judges each
+their choice. The skill creates no template in the project. `nudge explain` checks links, SVG
+diagrams and splits. They keep no config file: the project's values are flags, and the agent judges each
 broken reference that the link check lists.
+
+## Install
+
+The skills need the `nudge` CLI, and the MCP plugins need their server: three Go binaries,
+`nudge`, `git-mcp` and `filesystem-mcp`, with no runtime to install. The install scripts download
+them from the GitHub release, check them against its `SHA256SUMS` and put them in a folder of
+yours. They change no PATH and no shell profile; when the folder is not on PATH, they say how to
+add it. Read a script before you run it, if you prefer: download it, read it, then run the file.
+
+macOS and Linux, into `~/.local/bin` (`--dir DIR` for another folder):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/is-equal/nudge/main/install.sh | sh
+```
+
+Windows, into `%LOCALAPPDATA%\Programs\nudge\bin` (`NUDGE_DIR` for another folder):
+
+```powershell
+irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 | iex
+```
+
+Both install the latest release, or the one of `--version` (`NUDGE_VERSION` on Windows), and every
+binary, or only the ones named (`sh -s -- git-mcp`; `NUDGE_SERVERS=git-mcp`).
+
+An alternative for those who already use Go 1.27 or later: `go install
+github.com/is-equal/nudge/cmd/nudge@latest`, and the same for `cmd/git-mcp` and
+`cmd/filesystem-mcp`. It installs into `GOBIN` (by default `~/go/bin`), which must be on the PATH
+that the agent tool sees.
+
+To update, run the same command again, or the update skill. `--version` says where each binary
+came from, `(release)` or `(go install)`, so the update keeps the same way and the same folder.
+Each plugin passes its own version to its server (`--expect-version`), and a server older than its
+plugin adds a warning to its first answer with the command to update. The `nudge` CLI does the same
+against the kit version.
+
+## MCP servers
+
+The kit has two MCP servers in Go, in `cmd/` and `internal/`: filesystem-mcp, file tools with
+previews, backups and checked writes, and git-mcp, git tools with previews, stable error codes and
+the person's own signing and hooks (`docs/mcp/`). Each one is a plugin of the marketplace,
+`nudge-filesystem` and `nudge-git` in `plugins/`, so a project takes one, both or none. The setup
+skill offers three levels: skills only, the servers available, or the servers required, where it
+also blocks the agent's own tools that each server replaces.
+
+The plugin starts the installed binary by name, so it must be on the PATH that the agent tool
+sees. The server takes the project folder from the agent tool: `CLAUDE_PROJECT_DIR` in Claude
+Code, `roots/list` in Antigravity and the session folder in Codex. It also lowers its response
+limit to fit each tool.
 
 ## Security
 
@@ -104,13 +152,17 @@ the project.
 | `templates/rules/` | Generic rules that a project copies into its rules folder; not in `rules/`, because rules are an Antigravity plugin component that loads into every project ([plugins](https://antigravity.google/docs/plugins); tested) |
 | `templates/AGENTS.md` | The instruction file template with the kit blocks |
 | `skills/setup/` | Sets up the agent files for the project's agent tools; `references/` has the per-tool steps and the layouts |
-| `skills/update/` | Brings the kit copies of a project up to the kit; `scripts/sync.py` is the deterministic part |
-| `skills/doctor/` | Checks the agent files of a project; `scripts/doctor.py` is the deterministic part |
-| `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams; `scripts/` has the checks, `references/` the details |
-| `cmd/`, `internal/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `docs/mcp/` describes their tools and contract |
-| `tests/` | Unit tests of the doctor, the sync script and the docs scripts |
-| `scripts/check.sh` | Runs every check of the kit: manifests, skills, tests and the MCP servers |
-| `scripts/next_version.py`, `scripts/build_release.sh` | Decide the next release version and build the MCP server binaries for every system |
+| `skills/update/` | Brings the kit copies of a project up to the kit; `nudge sync` is the deterministic part |
+| `skills/doctor/` | Checks the agent files of a project; `nudge doctor` is the deterministic part |
+| `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams with `nudge explain`; `references/` has the details |
+| `cmd/` | The Go commands: the `nudge` CLI, git-mcp and filesystem-mcp |
+| `internal/` | Their packages: `skills/` for the part of each skill that the CLI runs, `install/` for the tests of the install scripts, the others for the MCP servers |
+| `docs/mcp/` | The tools and the contract of the MCP servers |
+| `plugins/` | One plugin per MCP server, `nudge-filesystem` and `nudge-git`, each with the MCP file of each agent tool |
+| `install.sh`, `install.ps1` | Install the binaries of a release on macOS and Linux, or on Windows |
+| `scripts/check.sh` | Runs every check of the kit: manifests, version, skills, and the Go tests |
+| `scripts/check/` | The kit checks in Go: `manifests`, `skills`, `version` |
+| `scripts/build_release.sh` | Builds the binaries of a release for every system |
 | `.github/workflows/release.yml` | Checks every push to `main` and releases when the commits call for it |
 | `.github/dependabot.yml` | Weekly updates of the CI actions and the Go module, after a 7-day cooldown |
 | `plugin.json` | The Agent Plugins manifest, read by Codex |
@@ -119,16 +171,19 @@ the project.
 
 ## Check
 
-Run `scripts/check.sh` before a commit. It needs Python 3 and Go 1.25 or later.
+Run `scripts/check.sh` before a commit. It needs only Go 1.27 or later; the tests of `install.ps1`
+run when `pwsh` is installed.
 
 ## Release
 
-Every push to `main` runs the checks on Linux. When they pass and a commit since the last tag
-calls for a release, the workflow tags the version and publishes a GitHub release with the
-binaries of git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and their
-`SHA256SUMS`. There is no release branch and no pull request.
+Every push to `main` runs the checks on Linux. When they pass and the version of `plugin.json` has
+no tag yet, the workflow tags it and publishes a GitHub release with the binaries of `nudge`,
+git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and their `SHA256SUMS`.
+There is no release branch and no pull request. The manifests carry the version because each MCP
+plugin expects the server of its own version.
 
-The commit types decide the version (Conventional Commits, Semantic Versioning):
+The commit types decide the lowest version that the manifests must carry (Conventional Commits,
+Semantic Versioning). `scripts/check.sh` fails when the manifests are below it:
 
 | Commits since the last tag | Release |
 |---|---|
@@ -137,7 +192,9 @@ The commit types decide the version (Conventional Commits, Semantic Versioning):
 | `fix:`, `perf:` | patch |
 | only `chore:`, `docs:`, `test:`, `ci:`, `refactor:`, `build:`, `style:` | none |
 
-`python3 scripts/next_version.py` prints the version that the next push would release.
+`go run ./scripts/check version` names the version that the commits call for when the manifests
+are below it. The repository has immutable releases on, so a published binary cannot be replaced,
+and the install scripts trust the `SHA256SUMS` of the release. Keep that setting on.
 
 ## Status
 

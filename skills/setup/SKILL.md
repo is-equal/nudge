@@ -3,7 +3,8 @@ name: setup
 description: Sets up the agent instruction files of a project for the agent tools that the team
   uses (Claude Code, Codex, Antigravity) - the instruction file from the nudge
   template, the generic rules, the files that each tool needs and, if wanted, secret-file
-  protection and a project-level plugin declaration. It can run again to add or remove a tool.
+  protection, a project-level plugin declaration and the kit's MCP servers. It can run again to
+  add or remove a tool.
   It shows the full diff and writes only after the person's OK. Use it on a project without
   nudge, or to add or remove an agent tool. Don't use it to bring the kit copies up to date
   (use the update skill), to check the files (use the doctor skill), or to write code, docs or CI.
@@ -29,7 +30,8 @@ setup needs the whole kit (the plugin or a clone of the kit repository) and stop
    - Neither: a new project. An `AGENTS.md` or `CLAUDE.md` without nudge blocks keeps its
      content; the kit blocks and sections are added around it.
 2. If the project already uses nudge, run
-   `python3 <kit root>/skills/update/scripts/sync.py --check`. If it exits with 1, a kit copy
+   `nudge sync --check --kit <kit root>` (if `nudge` is missing, see the update skill). If it
+   exits with 1, a kit copy
    differs from the installed kit (an older copy or a local edit) or a kit block is missing or
    doubled: report its lines and suggest the update skill. Do not update them here.
 3. Read the project: the README, the manifests and lock files, the build and test scripts, the
@@ -45,7 +47,7 @@ setup needs the whole kit (the plugin or a clone of the kit repository) and stop
    tools already set up and offer to add or remove one. Usually also: the language of docs,
    code and commits; the commit style; the actions that need the owner's approval; whether to
    protect secret files; whether to record the security values; whether to declare the plugin
-   in the project.
+   in the project; which MCP servers the project uses, and at which level.
 6. Pick the layout from the tools ([references/layouts.md](references/layouts.md)). If the
    layout changes, plan the move in that file.
 7. Build the change, described below. For a tool that the person removes, list each file that
@@ -98,6 +100,22 @@ does.
   the folder, install or enable the plugin). The format of each tool is in
   [references/tools.md](references/tools.md). Merge it into an existing settings file; never
   replace the file.
+- MCP servers: the kit has two MCP servers, filesystem-mcp (file tools with previews, backups
+  and checked writes) and git-mcp (git tools with previews and stable error codes, with the
+  person's own signing and hooks). Each is a plugin of the kit's marketplace, `nudge-filesystem`
+  and `nudge-git`, so the project can take one, both or none. Offer three levels:
+  1. skills only: no MCP plugin;
+  2. available: declare the chosen MCP plugins as in the plugin declaration; the agent may still
+     use its own tools;
+  3. required: also block the agent's own tools that each chosen server replaces, and ask
+     whether to block the shell too, which also stops tests and builds.
+  The steps of each tool are in [references/tools.md](references/tools.md). Each plugin starts
+  its server by name, so the binary must be on the `PATH` that the agent tool sees: check with
+  `git-mcp --version` and `filesystem-mcp --version`. When one is missing or older than the kit,
+  show the install command of the person's system from the kit's README (Install) and let them
+  run it; run it yourself only after their explicit OK. In the required level,
+  add a line to the instruction file that names the servers the project requires. The skills
+  never need the servers.
 - Security values: the rules `security.md` and `dependencies.md` leave some values to the
   project, because the official sources disagree or give no number. If the person opts in:
   1. List the tools that the project already has (an update bot, lock files, an audit script, a

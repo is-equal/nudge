@@ -1,5 +1,4 @@
-# Dependabot keeps the CI actions and the Go module of the MCP servers up to date. The Python
-# scripts use only the standard library, so they have nothing to update.
+# Dependabot keeps the CI actions and the Go module (the nudge CLI and the MCP servers) up to date.
 # The cooldown waits before proposing a new release, because a new release can be malicious
 # (templates/rules/dependencies.md); a security update skips it.
 version: 2

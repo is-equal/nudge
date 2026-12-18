@@ -12,7 +12,7 @@ import (
 
 // A server started without --root learns its roots from the client on the first tool call, and
 // keeps them until it exits. A plugin cannot pass the project folder on every client: Claude Code
-// gives it in CLAUDE_PROJECT_DIR, which the launcher turns into --root, Antigravity answers
+// gives it in CLAUDE_PROJECT_DIR, which its plugin passes as --root, Antigravity answers
 // roots/list, and Codex sends the folder of its session in the metadata of each call. Both come
 // from the client itself, not from the model, so they are configuration in the same sense as a
 // flag.

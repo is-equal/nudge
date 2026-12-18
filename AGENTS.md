@@ -17,14 +17,16 @@ This repository is the nudge kit itself. Read `README.md` for its layout.
 ## Agent tools
 
 - To add an agent tool to the kit, add one section to `skills/setup/references/tools.md` and its
-  files to `TOOL_FILES` in `skills/doctor/scripts/doctor.py`. Add a tool only when the owner uses
+  files to `toolFiles` in `internal/skills/doctor/doctor.go`. Add a tool only when the owner uses
   it.
 
 ## Releases
 
-- Raise `version` in every plugin manifest for each release, because Claude Code keeps each user
-  on its cached copy until the version changes. `scripts/check_manifests.py` keeps the manifests
-  equal.
+- Raise `version` in every plugin manifest, `plugins/` included, for each release, because Claude
+  Code keeps each user on its cached copy until the version changes, and the MCP plugins expect
+  the servers of that version. Raise it in the commit that calls for it: `feat` raises the minor,
+  `fix` and `perf` the patch (`go run ./scripts/check version`). `go run ./scripts/check manifests`
+  keeps the manifests equal, and the release workflow publishes the version once.
 
 ## Checks
 

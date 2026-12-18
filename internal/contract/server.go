@@ -29,7 +29,9 @@ import (
 type Config struct {
 	Name    string
 	Version string
-	Roots   []string
+	// Origin is where the binary came from (OriginRelease, OriginGoInstall or OriginDev).
+	Origin string
+	Roots  []string
 	// Profile "read" registers only read-only tools. "write" registers all tools.
 	Profile string
 	// AllowDestructive lets tools overwrite history, force a push or delete without a backup.
@@ -41,13 +43,17 @@ type Config struct {
 	// LimitSet is true when the person gave MaxResponseBytes; else a client with a lower limit
 	// of its own lowers it (clientLimits).
 	LimitSet bool
+	// ExpectVersion is the version that the plugin was released with. When the server is older,
+	// its first response warns the agent, because the person installs and updates the binary.
+	ExpectVersion string
 	// StateDir keeps the server's own files, such as backups, outside the roots.
 	StateDir string
 }
 
 // ParseFlags reads the common flags. extra adds the flags of one server.
 func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) (Config, error) {
-	cfg := Config{Name: name, Version: version}
+	v, origin := Describe(version)
+	cfg := Config{Name: name, Version: v, Origin: origin}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Func("root", "allowed directory; repeat for several roots; without it the server asks the client for the project folder on the first call", func(v string) error {
@@ -59,6 +65,7 @@ func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) 
 	fs.DurationVar(&cfg.Timeout, "timeout", 60*time.Second, "time limit of one tool call")
 	fs.IntVar(&cfg.MaxResponseBytes, "max-response-bytes", 48*1024, "size limit of one response")
 	fs.StringVar(&cfg.StateDir, "state-dir", defaultStateDir(name), "directory for the server's own files, outside the roots")
+	fs.StringVar(&cfg.ExpectVersion, "expect-version", "", "the version the plugin expects; an older server warns on its first response")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if extra != nil {
 		extra(fs)
@@ -68,7 +75,7 @@ func ParseFlags(name, version string, args []string, extra func(*flag.FlagSet)) 
 	}
 	fs.Visit(func(f *flag.Flag) { cfg.LimitSet = cfg.LimitSet || f.Name == "max-response-bytes" })
 	if *showVersion {
-		fmt.Fprintln(os.Stderr, name, version)
+		fmt.Fprintln(os.Stderr, VersionLine(name, version))
 		os.Exit(0)
 	}
 	if cfg.Profile != "read" && cfg.Profile != "write" {
@@ -99,6 +106,7 @@ type Server struct {
 	tools     map[string]Tool
 	limit     atomic.Int64
 	limitOnce sync.Once
+	warned    atomic.Bool
 	// bindMu guards Roots, discovered and onBind while the roots are bound.
 	bindMu     sync.Mutex
 	discovered bool
@@ -306,6 +314,9 @@ func (s *Server) envelope(t Tool, call *Call, res Result) Response {
 		Data:        res.Data,
 		Warnings:    res.Warnings,
 		Errors:      res.Errors,
+	}
+	if w := s.versionWarning(); w != "" {
+		resp.Warnings = append(resp.Warnings, w)
 	}
 	if resp.Warnings == nil {
 		resp.Warnings = []string{}

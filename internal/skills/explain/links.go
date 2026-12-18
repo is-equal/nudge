@@ -1,0 +1,348 @@
+package explain
+
+import (
+	"bytes"
+	"cmp"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/is-equal/nudge/internal/skills/cli"
+	"github.com/is-equal/nudge/internal/skills/markdown"
+)
+
+const linksUsage = `usage: nudge explain check-links [--docs DIR] [--roots DIR] [--names DIR] [--section-words WORD]
+
+Check the links and anchors to the docs from the docs, code comments and agent files.
+
+Run it from the repository root. It checks Markdown links and images, bare paths to .md and .svg
+files, #anchors, and quoted section names (a path, then 'section "Name"'). It reads the files
+that git tracks or does not ignore. It lists every broken reference as FILE:LINE: REFERENCE:
+PROBLEM and keeps no exception: the agent judges each one, because an example path, a page
+planned on purpose or a file that must never change is not a defect.
+Exit code 1 means at least one broken reference.
+
+` + docsFlagHelp + `  --roots DIR  a folder where a bare path like area/page.md is also looked up
+               (default: the docs folder)
+  --names DIR  a folder whose files a bare name like page.md can mean (default: the docs folder)
+  --section-words WORD
+               a word between a path and a quoted section name, in the languages of the docs
+               (default: section)
+The last three can be given more than once, or with values separated by commas.
+`
+
+// Text files that can hold a reference to a doc: docs, code, config and build files.
+var checkedFile = regexp.MustCompile(`\.(md|markdown|mdx|rst|adoc|txt|go|kt|kts|java|scala|groovy|gradle|swift|m|mm|c|h|cc|cpp` +
+	`|hpp|cs|fs|vb|rs|zig|py|rb|php|pl|lua|r|dart|ex|exs|erl|hs|clj|js|mjs|cjs|jsx|ts|tsx|vue` +
+	`|svelte|html|css|scss|sh|bash|zsh|ps1|sql|proto|graphql|tf|hcl|toml|yaml|yml|json|xml` +
+	`|properties|ini|cfg|conf|env|example)$|(^|/)(Dockerfile|Makefile|Containerfile)[^/]*$`)
+
+var (
+	htmlTag    = regexp.MustCompile(`<[^>]+>`)
+	htmlAnchor = regexp.MustCompile(`<a (?:id|name)="([^"]+)"`)
+	urlScheme  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
+)
+
+// bareRe finds a path to a .md or .svg file, an optional #anchor and an optional quoted section
+// name. The section name follows a section word (`page.md section "Name"`) or a comma after a
+// path that is not in quotes (`page.md, "Name"`), because a quoted path and a quoted string in
+// code are often two arguments, as in open("page.md", "r").
+func bareRe(words []string) *regexp.Regexp {
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	return regexp.MustCompile(`(?:^|[^A-Za-z0-9_./\-])([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)*\.(?:md|svg))` +
+		"(#[^\\s)\\]`\"',;]+)?" +
+		"(?:(?:[`'\"]?\\)?[,;]?\\s*(?:" + strings.Join(words, "|") + `)\s+|` + "`?\\)?[,;]\\s*)[\"“]([^\"”]+)[\"”])?")
+}
+
+// slug is GitHub's anchor for a heading: lower case, HTML tags dropped, spaces to '-', other
+// punctuation removed.
+func slug(heading string) string {
+	var b strings.Builder
+	for _, r := range htmlTag.ReplaceAllString(strings.ToLower(strings.TrimSpace(heading)), "") {
+		switch {
+		case r == ' ':
+			b.WriteByte('-')
+		case r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r):
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+type finding struct {
+	line      int
+	ref, what string
+}
+
+// page is what the checks need of a Markdown file: its anchors, its lower-case heading titles,
+// its links and the lines inside code blocks.
+type page struct {
+	*markdown.Page
+	anchors map[string]bool
+	titles  []string
+}
+
+func parsePage(src []byte) *page {
+	p := &page{Page: markdown.Parse(src), anchors: map[string]bool{}}
+	seen := map[string]int{}
+	for _, h := range p.Headings {
+		p.titles = append(p.titles, strings.ToLower(strings.TrimSpace(strings.ReplaceAll(h.Text, "`", ""))))
+		s := slug(h.Text)
+		if seen[s] == 0 {
+			p.anchors[s] = true
+		} else {
+			p.anchors[fmt.Sprintf("%s-%d", s, seen[s])] = true
+		}
+		seen[s]++
+	}
+	for _, m := range htmlAnchor.FindAllSubmatch(src, -1) {
+		p.anchors[string(m[1])] = true
+	}
+	return p
+}
+
+type linkChecker struct {
+	roots  []string
+	bare   *regexp.Regexp
+	byName map[string][]string
+	docs   []string
+	pages  map[string]*page
+	exist  map[string]bool // the files of git, and each path looked up
+}
+
+func (c *linkChecker) page(file string) *page {
+	if p, ok := c.pages[file]; ok {
+		return p
+	}
+	src, _ := readText(file)
+	p := parsePage(src)
+	c.pages[file] = p
+	return p
+}
+
+func (c *linkChecker) exists(p string) bool {
+	e, ok := c.exist[p]
+	if !ok {
+		_, err := os.Stat(p)
+		e = err == nil
+		c.exist[p] = e
+	}
+	return e
+}
+
+// resolve returns the files that a bare path can mean; more than one when only the name is
+// given.
+func (c *linkChecker) resolve(p, base string) []string {
+	cands := []string{p, path.Join(base, p)}
+	for _, r := range c.roots {
+		cands = append(cands, path.Join(r, p))
+	}
+	for _, cand := range cands {
+		if c.exists(cand) {
+			return []string{cand}
+		}
+	}
+	if !strings.Contains(p, "/") {
+		return c.byName[p]
+	}
+	var out []string
+	for _, d := range c.docs {
+		if strings.HasSuffix(d, "/"+p) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func unescape(s string) string {
+	if u, err := url.PathUnescape(s); err == nil {
+		return u
+	}
+	return s
+}
+
+// has says whether one of the pages has the anchor, or a heading of the title.
+func (c *linkChecker) has(pages []string, anchor, title string) bool {
+	title = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(title, "`", "")))
+	for _, t := range pages {
+		p := c.page(t)
+		if anchor != "" && p.anchors[unescape(anchor)] {
+			return true
+		}
+		for _, h := range p.titles {
+			if title != "" && (h == title || strings.HasPrefix(h, title+" (")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markdownLinks checks the links and images of a Markdown file.
+func (c *linkChecker) markdownLinks(file string) []finding {
+	var out []finding
+	for _, l := range c.page(file).Links {
+		if l.Dest == "" || urlScheme.MatchString(l.Dest) {
+			continue
+		}
+		p, anchor, _ := strings.Cut(l.Dest, "#")
+		target := file
+		if p != "" {
+			target = path.Join(path.Dir(file), unescape(p))
+		}
+		switch {
+		case !c.exists(target):
+			out = append(out, finding{l.Line, l.Dest, "missing file"})
+		case anchor != "" && strings.HasSuffix(target, ".md") && !c.has([]string{target}, anchor, ""):
+			out = append(out, finding{l.Line, l.Dest, "missing anchor"})
+		}
+	}
+	return out
+}
+
+// barePaths checks the bare paths of one line.
+func (c *linkChecker) barePaths(line, base string, n int) []finding {
+	var out []finding
+	for _, m := range c.bare.FindAllStringSubmatchIndex(line, -1) {
+		p := line[m[2]:m[3]]
+		before, after := line[max(0, m[2]-2):m[2]], line[m[3]:min(len(line), m[3]+2)]
+		// A path inside a Markdown link is checked as a link; a longer name (page.mdx, page.md.bak)
+		// is no path.
+		word := func(i int) bool {
+			return i < len(after) && (unicode.IsLetter(rune(after[i])) || unicode.IsDigit(rune(after[i])) || after[i] == '_')
+		}
+		if strings.HasSuffix(before, "](") || strings.HasPrefix(after, "](") || strings.HasSuffix(before, ">") ||
+			word(0) || strings.HasPrefix(after, ".") && word(1) {
+			continue
+		}
+		targets := c.resolve(p, base)
+		if len(targets) == 0 {
+			out = append(out, finding{n, p, "missing path"})
+			continue
+		}
+		var pages []string
+		for _, t := range targets {
+			if strings.HasSuffix(t, ".md") {
+				pages = append(pages, t)
+			}
+		}
+		if len(pages) == 0 {
+			continue
+		}
+		// A bare name like overview.md can mean several pages: one of them must match.
+		if m[4] >= 0 && !c.has(pages, line[m[4]+1:m[5]], "") {
+			out = append(out, finding{n, line[m[2]:m[5]], "missing anchor"})
+		}
+		if m[6] >= 0 && !c.has(pages, "", line[m[6]:m[7]]) {
+			out = append(out, finding{n, fmt.Sprintf("%s section %q", p, line[m[6]:m[7]]), "missing section"})
+		}
+	}
+	return out
+}
+
+// checkFile returns the broken references of one file, by line.
+func (c *linkChecker) checkFile(file string) []finding {
+	src, err := readText(file)
+	if err != nil || bytes.IndexByte(src, 0) >= 0 {
+		return nil
+	}
+	isMD := strings.HasSuffix(file, ".md")
+	var code map[int]bool
+	if isMD {
+		if _, ok := c.pages[file]; !ok {
+			c.pages[file] = parsePage(src)
+		}
+		code = c.pages[file].Code
+	}
+	var out []finding
+	for i, line := range strings.Split(string(src), "\n") {
+		// The regex finds only paths ending in .md or .svg; most lines have neither.
+		if !code[i+1] && (strings.Contains(line, ".md") || strings.Contains(line, ".svg")) {
+			out = append(out, c.barePaths(line, path.Dir(file), i+1)...)
+		}
+	}
+	if isMD {
+		out = append(out, c.markdownLinks(file)...)
+	}
+	slices.SortStableFunc(out, func(a, b finding) int { return cmp.Compare(a.line, b.line) })
+	return out
+}
+
+func checkLinks(args []string, stdout, stderr io.Writer) int {
+	c := cli.New("nudge explain check-links", linksUsage)
+	docsFlag := c.String("docs", "", "")
+	var roots, names, words cli.List
+	c.Var(&roots, "roots", "")
+	c.Var(&names, "names", "")
+	c.Var(&words, "section-words", "")
+	pos, code, ok := c.Parse(args, stdout, stderr)
+	if !ok {
+		return code
+	}
+	if len(pos) > 0 {
+		return c.UsageError(stderr, fmt.Sprintf("unexpected argument %q", pos[0]))
+	}
+	docs := docsRoot(*docsFlag)
+	orDocs := func(l []string) []string {
+		if len(l) == 0 {
+			return []string{docs}
+		}
+		out := make([]string, len(l))
+		for i, d := range l {
+			out[i] = relPath(d)
+		}
+		return out
+	}
+	if len(words) == 0 {
+		words = []string{"section"}
+	}
+	out, err := exec.Command("git", "ls-files", "-z", "-co", "--exclude-standard").Output()
+	if err != nil {
+		fmt.Fprintln(stderr, "nudge explain check-links: run it from the root of a git repository")
+		return 1
+	}
+	lc := &linkChecker{roots: orDocs(roots), bare: bareRe(words), byName: map[string][]string{}, pages: map[string]*page{}, exist: map[string]bool{}}
+	var files []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if st, err := os.Stat(f); f != "" && err == nil && st.Mode().IsRegular() {
+			files = append(files, f)
+			lc.exist[f] = true
+		}
+	}
+	nameDirs := orDocs(names)
+	for _, f := range files {
+		if strings.HasPrefix(f, docs+"/") {
+			lc.docs = append(lc.docs, f)
+		}
+		for _, d := range nameDirs {
+			if strings.HasPrefix(f, d+"/") {
+				lc.byName[path.Base(f)] = append(lc.byName[path.Base(f)], f)
+				break
+			}
+		}
+	}
+	broken := 0
+	for _, f := range files {
+		if !checkedFile.MatchString(f) {
+			continue
+		}
+		for _, b := range lc.checkFile(f) {
+			fmt.Fprintf(stdout, "%s:%d: %s: %s\n", f, b.line, b.ref, b.what)
+			broken++
+		}
+	}
+	fmt.Fprintf(stderr, "%d broken\n", broken)
+	if broken > 0 {
+		return 1
+	}
+	return 0
+}

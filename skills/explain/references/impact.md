@@ -13,7 +13,7 @@ everything to a scratch folder outside the repository, unless the person asks fo
    its flow sections, and list the rules that the change can break.
 4. For each touched diagram, copy it to the scratch folder, add the highlight snippet of
    [svg-snippets.md](svg-snippets.md) around each touched box or arrow (in the copy, never in
-   the docs), and render it with `check_svg.py --png <scratch> <copy>`.
+   the docs), and render it with `nudge explain check-svg --png <scratch> <copy>`.
 5. Write `impact.md` in the scratch folder, in the language of the docs, one row per part:
 
    | Part | What changes | Rules at risk | Pages to update |

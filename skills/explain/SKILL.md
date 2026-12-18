@@ -9,7 +9,8 @@ description: Explains things so people understand them - a plan, a concept, the 
   understand a plan, a concept or the project, to write or change a doc, draw a diagram, split
   or merge pages, or find what a change means for the docs. Don't use it for code comments
   alone, commit messages, UI strings or agent instruction files.
-compatibility: The scripts need Python 3 and git; rsvg-convert renders diagrams to PNG.
+compatibility: The checks need the nudge CLI (the kit's install script) and git; rsvg-convert
+  renders diagrams to PNG.
 ---
 
 # Explain
@@ -72,7 +73,7 @@ docs: an accepted proposal moves into the docs in their own format.
 - **Draw or change a diagram.** One diagram per mechanism, at one C4 level, in the format of
   the diagram conventions or [references/diagrams.md](references/diagrams.md). For SVG, copy
   the pieces of [references/svg-snippets.md](references/svg-snippets.md) in the project's
-  colors and font, then run `check_svg.py --png <scratch> <file>`, fix every `FILE` finding,
+  colors and font, then run `nudge explain check-svg --png <scratch> <file>`, fix every `FILE` finding,
   open the PNG and check it. Treat the `-v` layout estimates as hints.
 - **Restructure** (split, merge, move a section, rename rule IDs): follow
   [references/restructure.md](references/restructure.md), so no rule and no link is lost.
@@ -81,11 +82,11 @@ docs: an accepted proposal moves into the docs in their own format.
 
 ## 4. Before you finish
 
-1. For a change in the repository, fix every broken reference that `check_links.py` lists. A
+1. For a change in the repository, fix every broken reference that `nudge explain check-links` lists. A
    reference that is not a link to fix (an example path, a page planned on purpose, or a
    reference in a file that must never change, such as an applied migration) stays: name each
    one and its reason in the report.
-2. `check_svg.py` reports no `FILE` problem for the SVGs you changed, and you looked at their
+2. `nudge explain check-svg` reports no `FILE` problem for the SVGs you changed, and you looked at their
    PNGs.
 3. For a big change (a new area page, a split, a rename across pages), ask a new agent for an
    independent review. Give it only the diff, the docs and diagram conventions, the writing
@@ -93,17 +94,19 @@ docs: an accepted proposal moves into the docs in their own format.
    act on it.
 4. Commit the way the project's instruction file says.
 
-## Scripts
+## Checks
 
-The scripts are in [scripts/](scripts/) next to this file. They use only the Python standard
-library. Run them from the repository root with their full path, for example
-`python3 <this skill's folder>/scripts/check_links.py`. Each one prints its usage with `--help`.
-`check_links.py` and `check_svg.py` take `--docs DIR` (default: the first of `docs`, `doc` or
-`documentation` that exists). The project's values, such as the SVG font, are flags; they come
-from the project's conventions.
+The checks are commands of the `nudge` CLI, which must be on `PATH`. If it is missing, or its
+first line warns that it is older than the kit, show the person the install command for their
+system from the kit's README (Install) and let them run it; run it yourself only after their
+explicit OK. Run them from the repository root. Each one prints its usage with `--help`. `check-links` and
+`check-svg` take `--docs DIR` (default: the first of `docs`, `doc` or `documentation` that
+exists). The project's values, such as the SVG font, are flags; they come from the project's
+conventions. A flag with several values is repeated or takes commas (`--roots a,b`).
 
-| Script | Checks |
+| Command | Checks |
 |---|---|
-| `check_links.py` | links, bare paths, anchors and quoted section names, in the docs, code and agent files |
-| `check_svg.py` | the file rules of hand-written SVG; layout estimates with `-v`; PNG with `--png DIR` |
-| `check_split.py ORIGINAL NEW...` | every table row and list item of the original is still in a new page |
+| `nudge explain check-links` | links, bare paths, anchors and quoted section names, in the docs, code and agent files |
+| `nudge explain check-svg` | the file rules of hand-written SVG; layout estimates with `-v`; PNG with `--png DIR` |
+| `nudge explain check-split ORIGINAL NEW...` | every table row and list item of the original is still in a new page |
+| `nudge explain docs-folder` | prints the docs folder |

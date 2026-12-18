@@ -9,6 +9,16 @@
       "name": "nudge",
       "source": "./",
       "description": "Plain rules, skills and an AGENTS.md template for AI coding agents."
+    },
+    {
+      "name": "nudge-filesystem",
+      "source": "./plugins/nudge-filesystem",
+      "description": "The filesystem-mcp server: file tools for AI coding agents."
+    },
+    {
+      "name": "nudge-git",
+      "source": "./plugins/nudge-git",
+      "description": "The git-mcp server: git tools for AI coding agents."
     }
   ]
 }

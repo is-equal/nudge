@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# Runs every check of the kit: the manifests, the skills, the unit tests and the MCP servers.
+# Runs every check of the kit: the manifests, the version, the skills, and the Go tests of the nudge
+# CLI, the MCP servers and the install scripts. It needs only Go 1.27 or later; the tests of
+# install.ps1 run when pwsh is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 scripts/check_manifests.py
-python3 scripts/check_skills.py
-python3 -m unittest discover -s tests -q
-# The MCP servers are Go; their check needs Go 1.25 or later.
-go vet ./... && go test ./...
+go run ./scripts/check manifests
+go run ./scripts/check version
+go run ./scripts/check skills
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt would change: $unformatted" >&2
+  exit 1
+fi
+go vet ./...
+go test ./...

@@ -108,6 +108,7 @@ Both servers take these flags. Each server adds its own (see its page).
 | `--max-response-bytes` | `49152`, lower for some clients | The size limit of one response. Claude Code saves a text result over 50,000 characters to a file instead of showing it, so the default stays below that. Without the flag, a client with a lower limit of its own lowers it (see below). |
 | `--state-dir` | the user cache folder + `nudge/<server>` | The server's own files, such as backups and the lock. filesystem-mcp keeps them under `<state-dir>/<hash of the sorted real root paths>/`, so each project has its own. It is never inside a root. |
 | `--version` | | Prints the version to stderr. |
+| `--expect-version` | none | The version that the plugin expects; an older server warns once (see below). |
 
 ### The project folder from the client
 
@@ -127,6 +128,14 @@ project folder, because a client started outside a project would hand over every
 person. A call with no source fails with `INVALID_STATE` and asks for `--root`; the next call tries
 again. Once bound, the roots stay until the server exits: a Codex call whose session folder is
 outside them fails with `INVALID_STATE`.
+
+### The version the plugin expects
+
+The nudge plugins start the installed binary by name, with `--expect-version` set to the plugin's
+own version, because the person installs and updates the binaries apart from the plugin. When the
+server is older, the first response carries a warning that asks the agent to tell the person to
+run the nudge install script again and restart the agent tool. A server built from a checkout
+(`dev`) never warns, and the version of a `go install` comes from the module.
 
 ### The response limit of each client
 

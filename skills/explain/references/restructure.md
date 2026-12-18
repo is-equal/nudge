@@ -3,16 +3,15 @@
 Use this for a split into a main page and a reference page, a merge, a move to the page
 standard, a move of a section to another page, or a rename of rule IDs. Read the parts of the
 project's docs conventions about the page shape, reference pages and rule IDs first, or
-[models.md](models.md) when it has none. Below,
-`$S` stands for `python3 <this skill's folder>/scripts`.
+[models.md](models.md) when it has none.
 
 ## Lose no rule
 
 1. Save the original before the first edit: `git show HEAD:<page> > <scratch>/orig.md`, or copy
    the working file if it has uncommitted changes that you keep.
 2. Move whole sections with their heading text, so an anchor only changes file.
-3. Run `$S/check_split.py <scratch>/orig.md <page> <reference page>`. Every missing item is
-   either a line that you changed on purpose (say which and why) or a defect to fix.
+3. Run `nudge explain check-split <scratch>/orig.md <page> <reference page>`. Every missing
+   item is either a line that you changed on purpose (say which and why) or a defect to fix.
 
 ## Keep every reference working
 
@@ -31,7 +30,7 @@ project's docs conventions about the page shape, reference pages and rule IDs fi
 4. Never edit a file that the project says must not change (for example an applied database
    migration). Its broken references stay: name each one and its reason in the report.
 5. If you edit a code comment, run the checks of that part of the project before the commit.
-6. Run `$S/check_links.py` until it lists only the references of step 4.
+6. Run `nudge explain check-links` until it lists only the references of step 4.
 
 ## Rename rule IDs
 

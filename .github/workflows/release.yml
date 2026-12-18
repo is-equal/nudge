@@ -1,6 +1,8 @@
-# On every push to main: run the kit checks, then release when the commits since the last tag
-# call for one (scripts/next_version.py). The release is a tag, a GitHub release and the MCP server
-# binaries for every system, all built on Linux (scripts/build_release.sh).
+# On every push to main: run the kit checks, then release the version of plugin.json when it has
+# no tag yet (go run ./scripts/check version --release). The check fails when the commits call for
+# a higher version than plugin.json. The release is a tag, a GitHub release and the binaries of the
+# nudge CLI and the MCP servers for every system, all built on Linux (scripts/build_release.sh);
+# install.sh and install.ps1 download them.
 name: release
 
 on:
@@ -21,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The version check reads the tags.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -45,9 +49,9 @@ jobs:
       - name: Decide the version
         id: version
         run: |
-          version="$(python3 scripts/next_version.py --notes "$RUNNER_TEMP/notes.md")"
+          version="$(go run ./scripts/check version --release --notes "$RUNNER_TEMP/notes.md")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ -z "$version" ]; then echo "No commit since the last tag needs a release."; fi
+          if [ -z "$version" ]; then echo "The version of plugin.json is already released."; fi
       - name: Build the binaries
         if: steps.version.outputs.version != ''
         run: bash scripts/build_release.sh "${{ steps.version.outputs.version }}" dist
@@ -57,5 +61,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS \
+          cp LICENSE dist/LICENSE
+          gh release create "v$VERSION" dist/*_"$VERSION"_* dist/SHA256SUMS dist/LICENSE \
             --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

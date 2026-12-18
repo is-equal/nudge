@@ -8,8 +8,9 @@ are in [contract.md](contract.md).
 git-mcp --root /path/to/project
 ```
 
-The `nudge-git` plugin of the kit starts it for Claude Code, Codex and Antigravity, and downloads the
-binary of its own version from the GitHub release (`plugins/nudge-git/`). Without `--root` the
+The `nudge-git` plugin of the kit starts it for Claude Code, Codex and Antigravity
+(`plugins/nudge-git/`): it runs the installed `git-mcp` from `PATH` with `--expect-version`, its own
+version, and an older server warns once ([contract.md](contract.md#the-version-the-plugin-expects)). Without `--root` the
 server takes the project folder from the client ([contract.md](contract.md#the-project-folder-from-the-client)).
 
 The server runs the `git` on `PATH` with separate arguments and no shell. It never runs a command
