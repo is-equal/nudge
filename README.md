@@ -104,15 +104,16 @@ the project.
 | `skills/update/` | Brings the kit copies of a project up to the kit; `scripts/sync.py` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `scripts/doctor.py` is the deterministic part |
 | `skills/docs/` | Writes and checks docs, diagrams and proposals; `scripts/` has the checks, `references/` the details |
+| `mcp/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `mcp/docs/` describes their tools and contract |
 | `tests/` | Unit tests of the doctor, the sync script and the docs scripts |
-| `scripts/check.sh` | Runs every check of the kit: manifests, skills and tests |
+| `scripts/check.sh` | Runs every check of the kit: manifests, skills, tests and the MCP servers |
 | `plugin.json` | The Agent Plugins manifest, read by Codex |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
 | `.agents/plugins/marketplace.json` | The Codex marketplace |
 
 ## Check
 
-Run `scripts/check.sh` before a commit. It needs only Python 3.
+Run `scripts/check.sh` before a commit. It needs Python 3 and Go 1.25 or later.
 
 ## Status
 
