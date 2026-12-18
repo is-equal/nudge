@@ -107,7 +107,7 @@ the project.
 | `skills/update/` | Brings the kit copies of a project up to the kit; `scripts/sync.py` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `scripts/doctor.py` is the deterministic part |
 | `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams; `scripts/` has the checks, `references/` the details |
-| `mcp/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `mcp/docs/` describes their tools and contract |
+| `cmd/`, `internal/` | Two MCP servers in Go, git-mcp and filesystem-mcp, not yet in the plugin; `docs/mcp/` describes their tools and contract |
 | `tests/` | Unit tests of the doctor, the sync script and the docs scripts |
 | `scripts/check.sh` | Runs every check of the kit: manifests, skills, tests and the MCP servers |
 | `scripts/next_version.py`, `scripts/build_release.sh` | Decide the next release version and build the MCP server binaries for every system |

@@ -17,7 +17,7 @@ updates:
       prefix: ci
 
   - package-ecosystem: gomod
-    directory: /mcp
+    directory: /
     schedule:
       interval: weekly
     cooldown:
@@ -25,5 +25,7 @@ updates:
     groups:
       go-modules:
         patterns: ["*"]
+    # build, not fix: a fix commit calls for a release, and the manifests would need a new version
+    # in the same commit (scripts/check.sh). The next feat or fix release ships the update.
     commit-message:
-      prefix: fix
+      prefix: build

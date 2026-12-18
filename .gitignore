@@ -1,5 +1,5 @@
 __pycache__/
 .DS_Store
 HANDOFF.md
-/mcp/git-mcp
-/mcp/filesystem-mcp
+/git-mcp
+/filesystem-mcp

@@ -24,8 +24,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: mcp/go.mod
-          cache-dependency-path: mcp/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - run: bash scripts/check.sh
 
   release:
@@ -40,8 +40,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: mcp/go.mod
-          cache-dependency-path: mcp/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Decide the version
         id: version
         run: |

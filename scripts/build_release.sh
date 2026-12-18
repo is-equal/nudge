@@ -24,7 +24,7 @@ for target in "${targets[@]}"; do
     name="${server}_${version}_${goos}_${goarch}"
     mkdir -p "$work/$name"
     # CGO is off, so one Linux runner builds every target; -trimpath keeps local paths out.
-    (cd mcp && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+    (CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
       go build -trimpath -ldflags "-s -w -X main.version=$version" \
       -o "$work/$name/$server$ext" "./cmd/$server")
     cp LICENSE "$work/$name/"
