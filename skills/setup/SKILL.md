@@ -127,16 +127,18 @@ Skip one only when the person says so.
   1. skills only: no MCP plugin;
   2. available: declare the chosen MCP plugins as in the plugin declaration; the agent may still
      use its own tools;
-  3. required: also block the agent's own tools that each chosen server replaces, and ask
-     whether to block the shell too, which also stops tests and builds.
+  3. required: also write the instruction lines of each chosen server, which tell the agent to
+     use its tools ([references/tools.md](references/tools.md), "Instruction lines"). The
+     agent's own tools stay: they serve images, PDFs, notebooks and the agent's own folders,
+     and a block also breaks pipes and builds. Block them only when the person asks, with the
+     costs that the section of the tool gives.
   The steps of each tool are in [references/tools.md](references/tools.md); they include the
   command that installs each plugin, for example `/plugin install nudge-git@nudge` in Claude
   Code. Each plugin starts its server by name, so the binary must be on the `PATH` that the
   agent tool sees: check with `git-mcp --version` and `filesystem-mcp --version`. When one is
   missing, or older than the `--expect-version` in its plugin's MCP files, show the install
   command of the person's system from the kit's README (Install) and let them run it; run it
-  yourself only after their explicit OK. In the required level, add a line to the instruction file that names the servers the project requires. The skills
-  never need the servers.
+  yourself only after their explicit OK. The skills never need the servers.
 - Security values: the rules `security.md` and `dependencies.md` leave some values to the
   project, because the official sources disagree or give no number. If the person opts in:
   1. List the tools that the project already has (an update bot, lock files, an audit script, a

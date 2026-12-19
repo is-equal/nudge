@@ -16,6 +16,40 @@ show a tool:
 | Codex | `.codex/` (Codex reads `AGENTS.md` alone, so a Codex project often has no file of its own) |
 | Antigravity | `GEMINI.md`, `.agents/hooks.json`, and the manifests `.agents/rules.json`, `.agents/skills.json`, `.agents/agents.json`, `.agents/plugins.json` ([customization discovery](https://antigravity.google/docs/customization-discovery)) |
 
+## Instruction lines
+
+The required level tells the agent to use the servers' tools; it does not block the agent's own
+tools. Write these lines in the instruction file, `AGENTS.md` or `CLAUDE.md`, under a heading
+such as `## Tools`, only for the chosen servers, and keep the tool names exact: a test on
+2026-12-19 showed that the servers' own instructions and tool descriptions make Claude Sonnet
+and Opus use filesystem-mcp for every project file, and that these lines with the exact names
+help Claude Haiku and keep Codex from writing outside the project with the shell.
+
+filesystem-mcp:
+
+```markdown
+- Read, search and change the project's files with the filesystem-mcp tools, not with shell
+  commands (`cat`, `grep`, `find`, `sed`) or your own file tools: search with
+  `filesystem_search`, read with `filesystem_read_files` and change with
+  `filesystem_apply_changes`. They keep the secret files of `nudge.yaml` out, check each file's
+  sha256 before a change and keep a backup. Your own file tools stay for images, PDFs and
+  notebooks.
+- For your own files outside the project, such as your memory, plans and scratch files, use your
+  own file tools.
+- Use the shell to run programs (tests, builds, `go doc`) and to filter their output, for example
+  `go test ./... | grep FAIL`.
+```
+
+git-mcp:
+
+```markdown
+- Run git with the git-mcp tools, not with `git` in the shell: they preview a change, keep the
+  person's signing and hooks, and return stable error codes.
+```
+
+Each tool's section below says what else the required level writes, and how to block the
+agent's own tools when the person asks for it.
+
 ## Claude Code
 
 Setup:
@@ -74,19 +108,21 @@ parse; they do not cover MCP tools.
 Merging `permissions.deny`, for every step that writes it: keep the entries that are there, the
 person's own included, and add only the rules that are missing, each once. On a later setup run,
 compare with what the file has, and when the person removes a pattern or a level, take out only
-the rules that setup wrote for it. Show the resulting list in the diff. The bare `"Edit"` of the
-required level below already denies every edit; keep the `Edit(<pattern>)` rules too, so the
-files stay protected when the person lowers the level.
+the rules that setup wrote for it. Show the resulting list in the diff.
 
-Required MCP servers: `permissions.deny` in `.claude/settings.json`. A bare tool name removes the
-tool from Claude.
+Required MCP servers: the instruction lines above, and in `permissions.deny` of
+`.claude/settings.json`:
 
-- filesystem-mcp: `"Edit"`, `"Write"`, `"NotebookEdit"`, `"Grep"`, `"Glob"`. `Read` stays,
-  because it is the only tool that shows images and PDFs, and a deny rule cannot keep those and
-  block text files; a line in `CLAUDE.md` asks for `filesystem_read_files` for text.
 - git-mcp: `"Bash(git *)"`. A prefix rule does not stop `sh -c "git ..."`, so it nudges and does
   not enforce.
-- The shell, if the person chooses: `"Bash"`. Then the agent cannot run tests or builds either.
+- filesystem-mcp: no rule. Claude Code's own `Read`, `Edit` and `Write` stay for images, PDFs,
+  notebooks and the agent's own folders, such as its memory and scratch files.
+- Only when the person asks to block more: a bare tool name, such as `"Edit"`, `"Write"`,
+  `"Grep"` or `"Glob"`, removes the tool from Claude. Say the costs: the agent can no longer
+  write its own memory or plans, and a rule on shell commands such as `Bash(grep *)` also stops
+  `go test | grep FAIL` and is easy to get around. `"Bash"` stops tests and builds too.
+- An existing project that has the bare rules of an older setup: offer to take them out, and
+  keep the `Edit(<pattern>)` rules of the secret files.
 
 Sources:
 
@@ -147,16 +183,15 @@ Secret files: a permission profile (beta) whose `filesystem` table denies the re
 docs do not say whether a project config may set a profile (unverified): if Codex ignores it,
 say so; filesystem-mcp still applies `nudge.yaml`.
 
-Required MCP servers, in the same file:
+Required MCP servers: the instruction lines above, in `AGENTS.md`, which Codex reads. The test
+of 2026-12-19 showed that Codex uses the servers' tools with them, because the tool descriptions
+reach the model; it does not see the servers' own instructions.
 
-```toml
-sandbox_mode = "read-only"
-```
-
-- The read-only sandbox blocks `apply_patch` and the shell's writes. The MCP servers run outside
-  the sandbox, so their writes still work.
-- The shell, if the person chooses: `[features]` `shell_tool = false`. Without it the agent can
-  still read files with the shell; with it the agent cannot run tests or builds.
+- Only when the person asks to block more: `sandbox_mode = "read-only"` in the same file blocks
+  `apply_patch` and the shell's writes, while the MCP servers, which run outside the sandbox,
+  still write. Say the cost: a build or a test that writes files, a cache included, fails.
+- The shell, if the person asks: `[features]` `shell_tool = false`. Then the agent cannot run
+  tests or builds.
 - Codex asks before an MCP tool that changes files. `[plugins."nudge-filesystem@nudge".mcp_servers.filesystem]`
   `default_tools_approval_mode = "approve"` skips that question; offer it as a choice, never by
   default. In `codex exec` such a call is cancelled without it.
@@ -195,8 +230,14 @@ once: `agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nu
 and `.../plugins/nudge-git`. The server asks Antigravity for the workspace folder on its first
 call.
 
-Required MCP servers: a `PreToolUse` hook in `.agents/hooks.json` that denies the native tools
-that write files, and the shell if the person chooses. Merge it into the file:
+Required MCP servers: the instruction lines above, in `AGENTS.md` or `GEMINI.md`. Antigravity
+used the servers' tools in the test of 2026-12-19; like Codex, it does not see the servers' own
+instructions. In a headless run (`agy -p`), it refuses every MCP call unless the person allows
+them, for example with `--settings '{"permissions":{"allow":["mcp(*)"]}}'`; say so, and leave
+the choice to the person.
+
+Only when the person asks to block more: a `PreToolUse` hook in `.agents/hooks.json` that denies
+the native tools that write files, and the shell if the person asks. Merge it into the file:
 
 ```json
 {
