@@ -62,7 +62,7 @@ func (f *server) addSearchTool() {
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_search",
 		Title: "Search files",
-		Description: "Find files by name, or by content with a literal string or a regex (Go RE2), below a directory. " +
+		Description: "Find files by name, or by content with a literal string or a regex (Go RE2), below a directory of the project; use it instead of grep, rg or find on files. " +
 			"Files ignored by git are skipped when git is available. output_mode files (default) lists paths, count gives the matches of each file and content gives the lines, cut to 200 characters. " +
 			"Name and text searches ignore case when case_sensitive is false.\n\n" +
 			"Results come in path order, or newest first with sort modified. Binary files and files over the server file limit are skipped and counted in skipped. " +

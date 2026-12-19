@@ -13,7 +13,8 @@ import (
 
 var version = "dev"
 
-const instructions = `File tools for the allowed roots. Paths are relative to the root, or absolute inside a root when several roots are set.
+const instructions = `File tools for the project. For the project's files, use these tools rather than shell commands such as cat, head, tail, grep, rg, find, ls, sed or awk, and rather than your agent tool's own file tools: they keep the secret files of nudge.yaml out, check the sha256 before a change, preview it and keep a backup. Use the shell to run programs (builds, tests, linters) and to filter their output, for example with grep or tail on a pipe. For files outside the project, such as your memory, plans or scratch files, use your agent tool's own file tools.
+Paths are relative to the root, or absolute inside a root when several roots are set.
 Every response is an envelope with success, stable error codes and retryable; branch on the code, not the message.
 Read a file with filesystem_read_files first and pass its sha256 as expected_sha256 when you change it; a write onto an existing file requires it.
 The files inside .git are not readable here; use git-mcp.

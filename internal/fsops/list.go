@@ -44,7 +44,7 @@ func (f *server) addListTools() {
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_list_directory",
 		Title: "List a directory",
-		Description: "List the entries of a directory, sorted by path or by time, down to a depth. Use it to learn the layout of the project before you read or search, or with glob to find files by path. " +
+		Description: "List the entries of a directory of the project, sorted by path or by time, down to a depth; use it instead of ls or find. Use it to learn the layout of the project before you read or search, or with glob to find files by path. " +
 			"Each entry has its path, type (file, dir or symlink) and size. A symlink is listed with its target text and is never followed.\n\n" +
 			"Files ignored by git are skipped when git is available. Directories named in exclude_dirs are skipped (default node_modules); .git is always skipped and a path inside it is refused, so use git-mcp for repository data. When the limit cuts the list, truncated is true and next_cursor goes into the next call.",
 		Effect:     contract.ReadOnly,

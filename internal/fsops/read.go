@@ -58,7 +58,7 @@ func (f *server) addReadTools() {
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_read_files",
 		Title: "Read files",
-		Description: "Read one or more text files, whole or by line range. Use it to see a file before you change it. " +
+		Description: "Read one or more text files of the project, whole or by line range; use it instead of cat, head, tail or sed -n. Use it to see a file before you change it. " +
 			"For each file it returns the content, the sha256 of the whole file, the size, the total number of lines and the lines returned. " +
 			"Pass the sha256 later as expected_sha256 when you change the file.\n\n" +
 			"Paths inside .git are refused (they can hold credentials); use git-mcp. Limits: binary files return an error with their size and sha256 and no content. A file larger than the server file limit needs start_line and end_line. " +
