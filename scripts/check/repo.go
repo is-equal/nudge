@@ -28,7 +28,9 @@ const usage = `usage: go run ./scripts/check COMMAND
 Commands:
   manifests                          the plugin manifests agree
   skills                             the kit's skills follow the Agent Skills spec
-  version [--release] [--notes FILE] the manifests carry the version the commits call for
+  version [--next [--notes FILE] | --write VERSION]
+                                     the manifests carry the last released version; --next and
+                                     --write compute and set the next one for the release
 `
 
 // Main runs one check from the repository root and returns the exit code.
@@ -331,17 +333,6 @@ func Notes(messages []string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// versionProblem returns the problem of the manifest version, or "".
-func versionProblem(last, wanted, have string) string {
-	if contract.Older(have, last) {
-		return fmt.Sprintf("plugin.json has version %s, below the last tag v%s", have, last)
-	}
-	if wanted != "" && contract.Older(have, wanted) {
-		return fmt.Sprintf("the commits since the last tag call for version %s, but plugin.json has %s; raise the version in every manifest to %s", wanted, have, wanted)
-	}
-	return ""
-}
-
 func git(args ...string) (string, error) {
 	var out, errOut bytes.Buffer
 	cmd := exec.Command("git", args...)
@@ -355,15 +346,19 @@ func git(args ...string) (string, error) {
 func versionMain(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("version", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	release := fs.Bool("release", false, "print the version of plugin.json when it has no tag yet, else nothing")
-	notesFile := fs.String("notes", "", "write the release notes to this file")
+	next := fs.Bool("next", false, "print the version that the commits since the last tag call for, else nothing")
+	notesFile := fs.String("notes", "", "with --next, write the release notes to this file")
+	write := fs.String("write", "", "write this version into every plugin manifest")
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `usage: go run ./scripts/check version [--release] [--notes FILE]
+		fmt.Fprint(stderr, `usage: go run ./scripts/check version [--next [--notes FILE] | --write VERSION]
 
-With no flag it fails when plugin.json has a lower version than the commits since the last tag
-call for, or a version below the last tag; scripts/check.sh runs it. --release then prints the
-version of plugin.json when it has no tag yet, else nothing; the release workflow tags and
-publishes it. --notes writes the release notes, one line per releasable commit.
+The release workflow owns the version. With no flag it fails when plugin.json has another
+version than the last tag, because no one raises it by hand; scripts/check.sh runs it. It also
+accepts the next version when the release workflow's own commit wrote it and the release is not
+published yet. --next
+prints the version that the commits since the last tag call for, else nothing, and --notes writes
+the release notes, one line per releasable commit. --write sets the version of every plugin
+manifest; the release workflow commits it.
 `)
 	}
 	if err := fs.Parse(args); err != nil {
@@ -372,12 +367,22 @@ publishes it. --notes writes the release notes, one line per releasable commit.
 		}
 		return 2
 	}
+	if *write != "" {
+		if _, ok := parseVersion(*write); !ok {
+			fmt.Fprintf(stderr, "not a version MAJOR.MINOR.PATCH: %q\n", *write)
+			return 2
+		}
+		if err := writeVersion(".", *write); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
 	tag := ""
 	if out, err := git("describe", "--tags", "--abbrev=0", "--match", tagPattern); err == nil {
 		tag = strings.TrimSpace(out)
 	}
-	last := "0.0.0"
-	revisions := "HEAD"
+	last, revisions := "0.0.0", "HEAD"
 	if tag != "" {
 		last, revisions = strings.TrimPrefix(tag, "v"), tag+"..HEAD"
 	}
@@ -392,25 +397,21 @@ publishes it. --notes writes the release notes, one line per releasable commit.
 			messages = append(messages, m)
 		}
 	}
-	manifest, err := loadJSON("plugin.json")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	have, _ := manifest["version"].(string)
-	if _, ok := parseVersion(have); !ok {
-		fmt.Fprintf(stderr, "plugin.json has no version MAJOR.MINOR.PATCH: %q\n", have)
-		return 1
-	}
 	wanted := NextVersion(last, messages)
-	if p := versionProblem(last, wanted, have); p != "" {
-		fmt.Fprintln(stderr, p)
-		return 1
-	}
-	if !*release {
+	if !*next {
+		manifest, err := loadJSON("plugin.json")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		have, _ := manifest["version"].(string)
+		if tag != "" && have != last && !(have == wanted && releaseCommitWrote(have)) {
+			fmt.Fprintf(stderr, "plugin.json has version %s, but the last release is %s; leave the version as the last tag, because the release workflow raises it\n", have, tag)
+			return 1
+		}
 		return 0
 	}
-	if _, err := git("rev-parse", "-q", "--verify", "refs/tags/v"+have); err == nil || have == last {
+	if wanted == "" {
 		return 0
 	}
 	if *notesFile != "" {
@@ -419,6 +420,42 @@ publishes it. --notes writes the release notes, one line per releasable commit.
 			return 1
 		}
 	}
-	fmt.Fprintln(stdout, have)
+	fmt.Fprintln(stdout, wanted)
 	return 0
+}
+
+// ReleaseSubject is the subject of the commit in which the release workflow writes a version.
+func ReleaseSubject(version string) string { return "chore: release v" + version }
+
+// releaseCommitWrote reports whether the last commit that changed plugin.json is the release
+// workflow's commit of version, so a release that failed after its commit can be published.
+func releaseCommitWrote(version string) bool {
+	out, err := git("log", "-1", "--format=%s", "--", "plugin.json")
+	return err == nil && strings.TrimSpace(out) == ReleaseSubject(version)
+}
+
+var versionField = regexp.MustCompile(`("version"\s*:\s*)"[^"]*"`)
+
+// writeVersion sets the version field of every plugin manifest under root, keeping the rest of
+// each file byte for byte.
+func writeVersion(root, version string) error {
+	for _, folder := range plugins {
+		for _, m := range manifestFiles {
+			path := filepath.Join(root, folder, m)
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			loc := versionField.FindSubmatchIndex(body)
+			if loc == nil {
+				return fmt.Errorf("%s has no version field", filepath.ToSlash(path))
+			}
+			out := append(append(append([]byte{}, body[:loc[3]]...), '"'), version...)
+			out = append(append(out, '"'), body[loc[1]:]...)
+			if err := os.WriteFile(path, out, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

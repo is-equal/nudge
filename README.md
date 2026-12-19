@@ -163,7 +163,7 @@ the project.
 | `scripts/check.sh` | Runs every check of the kit: manifests, version, skills, and the Go tests |
 | `scripts/check/` | The kit checks in Go: `manifests`, `skills`, `version` |
 | `scripts/build_release.sh` | Builds the binaries of a release for every system |
-| `.github/workflows/release.yml` | Checks every pull request and push to `main`, and releases from `main` when the manifests carry a new version |
+| `.github/workflows/release.yml` | Checks every pull request and push to `main`, and releases from `main` when the commits call for a new version |
 | `.github/dependabot.yml` | Weekly updates of the CI actions and the Go module, after a 7-day cooldown |
 | `plugin.json` | The Agent Plugins manifest, read by Codex |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
@@ -177,16 +177,18 @@ run when `pwsh` is installed.
 ## Release
 
 Every pull request, Dependabot's included, and every push to `main` runs the checks on Linux; a
-new push cancels the check of the commit before. On `main`, when they pass and the version of
-`plugin.json` has no tag yet, the workflow tags it and publishes a GitHub release with the
-binaries of `nudge`, git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and
-their `SHA256SUMS`. There is no release branch and no release pull request. A release is never
-cancelled, because a cancel during the upload would leave half an immutable release. The
-manifests carry the version because Claude Code keeps each user on its cached copy until the
-version changes.
+new push cancels the check of the commit before. On `main`, when they pass and the commits since
+the last tag call for a release, the workflow writes the new version into every manifest, commits
+it as `chore: release vVERSION`, and tags that commit with a GitHub release: the binaries of
+`nudge`, git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and their
+`SHA256SUMS`. GitHub signs that commit, and it starts no new run; pull with `git pull --rebase`
+afterwards. There is no release branch and no release pull request. A release is never cancelled,
+because a cancel during the upload would leave half an immutable release. When the publication
+fails after the commit, run the workflow again by hand (`workflow_dispatch`). The manifests carry
+the version because Claude Code keeps each user on its cached copy until the version changes.
 
-The commit types decide the lowest version that the manifests must carry (Conventional Commits,
-Semantic Versioning). `scripts/check.sh` fails when the manifests are below it:
+The commit types decide the version (Conventional Commits, Semantic Versioning). Nobody writes it
+by hand: `scripts/check.sh` fails on a manifest version that no release commit wrote.
 
 | Commits since the last tag | Release |
 |---|---|
@@ -195,9 +197,9 @@ Semantic Versioning). `scripts/check.sh` fails when the manifests are below it:
 | `fix:`, `perf:` | patch |
 | only `chore:`, `docs:`, `test:`, `ci:`, `refactor:`, `build:`, `style:` | none |
 
-`go run ./scripts/check version` names the version that the commits call for when the manifests
-are below it. The repository has immutable releases on, so a published binary cannot be replaced,
-and the install scripts trust the `SHA256SUMS` of the release. Keep that setting on.
+`go run ./scripts/check version --next` names the version that the commits call for. The
+repository has immutable releases on, so a published binary cannot be replaced, and the install
+scripts trust the `SHA256SUMS` of the release. Keep that setting on.
 
 ## Status
 

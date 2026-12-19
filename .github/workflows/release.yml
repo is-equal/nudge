@@ -1,15 +1,18 @@
 # On every pull request, Dependabot's included: run the kit checks. On every push to main: run
-# them, then release the version of plugin.json when it has no tag yet (go run ./scripts/check
-# version --release). The check fails when the commits call for a higher version than
-# plugin.json. The release is a tag, a GitHub release and the binaries of the nudge CLI and the
-# MCP servers for every system, all built on Linux (scripts/build_release.sh); install.sh and
-# install.ps1 download them.
+# them, then release when a commit since the last tag calls for it (feat raises the minor, fix and
+# perf the patch). The release job writes that version into every manifest (go run ./scripts/check
+# version --write), commits it as "chore: release vVERSION" through the GitHub API, which starts no
+# new run (scripts/commit_release.sh), and publishes a tag, a GitHub release and the binaries of
+# the nudge CLI and the MCP servers for every system, all built on Linux
+# (scripts/build_release.sh); install.sh and install.ps1 download them.
 name: check and release
 
 on:
   push:
     branches: [main]
   pull_request:
+  # A manual run publishes a release whose commit exists but whose publication failed.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,11 +54,11 @@ jobs:
 
   release:
     needs: check
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One release at a time, never cancelled: a cancel during the upload would leave half a release,
     # and releases are immutable. A newer waiting run replaces an older waiting one, and it releases
-    # the same manifest version.
+    # every commit up to its own.
     concurrency:
       group: release
       cancel-in-progress: false
@@ -80,21 +83,39 @@ jobs:
           restore-keys: |
             go-${{ runner.os }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-
+      # The commits since the last tag decide the version. When the manifests already carry it,
+      # the release commit exists and only the publication failed: publish it again.
       - name: Decide the version
         id: version
         run: |
-          version="$(go run ./scripts/check version --release --notes "$RUNNER_TEMP/notes.md")"
+          version="$(go run ./scripts/check version --next --notes "$RUNNER_TEMP/notes.md")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ -z "$version" ]; then echo "The version of plugin.json is already released."; fi
+          if [ -z "$version" ]; then echo "No commit since the last tag calls for a release."; exit 0; fi
+          if [ "$(jq -r .version plugin.json)" = "$version" ]; then
+            echo "target=$(git log -1 --format=%H -- plugin.json)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Write the version
+        if: steps.version.outputs.version != '' && steps.version.outputs.target == ''
+        run: go run ./scripts/check version --write "${{ steps.version.outputs.version }}"
       - name: Build the binaries
         if: steps.version.outputs.version != ''
         run: bash scripts/build_release.sh "${{ steps.version.outputs.version }}" dist
-      - name: Publish the release
+      - name: Commit the version
+        id: commit
         if: steps.version.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.version.outputs.target }}
+        run: |
+          if [ -z "$TARGET" ]; then TARGET="$(bash scripts/commit_release.sh "${{ steps.version.outputs.version }}")"; fi
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        if: steps.commit.outputs.target != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          TARGET: ${{ steps.commit.outputs.target }}
         run: |
           cp LICENSE dist/LICENSE
           gh release create "v$VERSION" dist/*_"$VERSION"_* dist/SHA256SUMS dist/LICENSE \
-            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            --target "$TARGET" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

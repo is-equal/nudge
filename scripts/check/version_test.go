@@ -88,95 +88,106 @@ func TestOnlyTheCommitsAfterTheLastTagCount(t *testing.T) {
 	commit(t, "feat: add another tool")
 	tag(t, "v0.2.0")
 	commit(t, "fix: correct a message")
-	manifest(t, "0.2.1")
-	if code, out, errOut := version(t, "--release"); code != 0 || out != "0.2.1" {
+	if code, out, errOut := version(t, "--next"); code != 0 || out != "0.2.1" {
 		t.Fatalf("want 0.2.1, got %d %q %q", code, out, errOut)
 	}
 }
 
-func TestTheCheckPassesWhenTheManifestHasTheVersionTheCommitsCallFor(t *testing.T) {
-	gitRepo(t)
-	commit(t, "feat: add a tool")
-	tag(t, "v0.1.0")
-	commit(t, "fix: handle an empty file")
-	manifest(t, "0.1.1")
-	if code, out, errOut := version(t); code != 0 || out != "" {
-		t.Fatalf("want a silent pass, got %d %q %q", code, out, errOut)
-	}
-}
-
-func TestTheCheckFailsAndNamesTheVersionWhenTheManifestWasNotRaised(t *testing.T) {
-	gitRepo(t)
-	commit(t, "feat: add a tool")
-	tag(t, "v0.1.0")
-	commit(t, "feat: add another tool")
-	manifest(t, "0.1.0")
-	if code, _, errOut := version(t); code != 1 || !strings.Contains(errOut, "0.2.0") {
-		t.Fatalf("want exit 1 naming 0.2.0, got %d %q", code, errOut)
-	}
-}
-
-func TestTheCheckFailsWhenTheManifestIsBelowTheLastTag(t *testing.T) {
-	gitRepo(t)
-	commit(t, "feat: add a tool")
-	tag(t, "v0.3.0")
-	manifest(t, "0.2.0")
-	if code, _, _ := version(t); code != 1 {
-		t.Fatalf("want exit 1, got %d", code)
-	}
-}
-
-func TestTheCheckAcceptsAManifestRaisedBeyondTheCommits(t *testing.T) {
-	gitRepo(t)
+func TestNextPrintsNothingWhenNoCommitCallsForARelease(t *testing.T) {
+	dir := gitRepo(t)
 	commit(t, "feat: add a tool")
 	tag(t, "v0.1.0")
 	commit(t, "docs: explain")
-	manifest(t, "0.2.0")
-	if code, _, errOut := version(t); code != 0 {
-		t.Fatalf("want a pass, got %d %q", code, errOut)
+	commit(t, "chore: release v0.1.0")
+	notes := filepath.Join(dir, "notes.md")
+	if code, out, _ := version(t, "--next", "--notes", notes); code != 0 || out != "" {
+		t.Fatalf("want no release, got %d %q", code, out)
+	}
+	if _, err := os.Stat(notes); err == nil {
+		t.Fatal("no notes file must be written")
 	}
 }
 
-func TestReleasePrintsTheManifestVersionOnceUntilItIsTagged(t *testing.T) {
+func TestNextWritesTheNotesOfTheFirstRelease(t *testing.T) {
 	dir := gitRepo(t)
 	commit(t, "feat: add a tool")
-	manifest(t, "0.1.0")
 	notes := filepath.Join(dir, "notes.md")
-	if code, out, errOut := version(t, "--release", "--notes", notes); code != 0 || out != "0.1.0" {
+	if code, out, errOut := version(t, "--next", "--notes", notes); code != 0 || out != "0.1.0" {
 		t.Fatalf("want 0.1.0, got %d %q %q", code, out, errOut)
 	}
 	if body, _ := os.ReadFile(notes); string(body) != "- feat: add a tool\n" {
 		t.Fatalf("notes: %q", body)
 	}
-	tag(t, "v0.1.0")
-	commit(t, "docs: explain")
-	if code, out, _ := version(t, "--release"); code != 0 || out != "" {
-		t.Fatalf("want no release after the tag, got %d %q", code, out)
-	}
 }
 
-func TestReleaseRefusesAManifestThatWasNotRaised(t *testing.T) {
+func TestTheCheckPassesWhenTheManifestHasTheLastTag(t *testing.T) {
 	gitRepo(t)
 	commit(t, "feat: add a tool")
 	tag(t, "v0.1.0")
 	commit(t, "fix: handle an empty file")
 	manifest(t, "0.1.0")
-	if code, out, _ := version(t, "--release"); code != 1 || out != "" {
-		t.Fatalf("want exit 1 and no version, got %d %q", code, out)
+	if code, out, errOut := version(t); code != 0 || out != "" {
+		t.Fatalf("want a silent pass, got %d %q %q", code, out, errOut)
 	}
 }
 
-func TestNoNotesFileIsWrittenWhenThereIsNoRelease(t *testing.T) {
-	dir := gitRepo(t)
+// Only the release workflow raises the version, so a hand-raised manifest fails the check.
+func TestTheCheckFailsWhenTheManifestWasRaisedByHand(t *testing.T) {
+	gitRepo(t)
 	commit(t, "feat: add a tool")
 	tag(t, "v0.1.0")
-	commit(t, "docs: explain")
-	manifest(t, "0.1.0")
-	notes := filepath.Join(dir, "notes.md")
-	if code, out, _ := version(t, "--release", "--notes", notes); code != 0 || out != "" {
-		t.Fatalf("want no release, got %d %q", code, out)
+	commit(t, "fix: handle an empty file")
+	manifest(t, "0.1.1")
+	if code, _, errOut := version(t); code != 1 || !strings.Contains(errOut, "the release workflow raises it") {
+		t.Fatalf("want exit 1, got %d %q", code, errOut)
 	}
-	if _, err := os.Stat(notes); err == nil {
-		t.Fatal("no notes file must be written")
+}
+
+func TestWriteSetsTheVersionOfEveryManifestAndKeepsTheRest(t *testing.T) {
+	dir := kitCopy(t)
+	before, _ := os.ReadFile(filepath.Join(dir, "plugins/nudge-git/mcp.json"))
+	t.Chdir(dir)
+	var out, errOut bytes.Buffer
+	if code := Main([]string{"version", "--write", "7.8.9"}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	for _, p := range plugins {
+		for _, m := range manifestFiles {
+			data, err := loadJSON(filepath.Join(dir, p, m))
+			if err != nil || data["version"] != "7.8.9" {
+				t.Fatalf("%s/%s: %v %v", p, m, data["version"], err)
+			}
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "plugins/nudge-git/mcp.json")); !bytes.Equal(before, after) {
+		t.Fatal("the MCP files keep their own --expect-version")
+	}
+	if problems := CheckManifests(dir); len(problems) != 0 {
+		t.Fatalf("the written manifests must agree: %v", problems)
+	}
+	if code := Main([]string{"version", "--write", "seven"}, &out, &errOut); code != 2 {
+		t.Fatalf("a bad version: exit %d", code)
+	}
+}
+
+func TestTheCheckAcceptsTheVersionThatTheReleaseCommitWrote(t *testing.T) {
+	gitRepo(t)
+	manifest(t, "0.1.0")
+	run(t, "git", "add", "plugin.json")
+	commit(t, "feat: add a tool")
+	tag(t, "v0.1.0")
+	commit(t, "fix: handle an empty file")
+	manifest(t, "0.1.1")
+	run(t, "git", "add", "plugin.json")
+	commit(t, "chore: edit the version")
+	if code, _, _ := version(t); code != 1 {
+		t.Fatal("a version that another commit wrote must fail")
+	}
+	run(t, "git", "commit", "-q", "--amend", "-m", ReleaseSubject("0.1.1"))
+	if code, _, errOut := version(t); code != 0 {
+		t.Fatalf("the release commit's version must pass: %q", errOut)
+	}
+	if code, out, _ := version(t, "--next"); code != 0 || out != "0.1.1" {
+		t.Fatalf("the pending release is still the next one: %q", out)
 	}
 }
