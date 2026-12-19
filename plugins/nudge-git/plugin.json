@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nudge-git",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The git-mcp server of nudge: git tools with previews, stable error codes and your own signing and hooks for AI coding agents.",
   "author": {
     "name": "is-equal"
