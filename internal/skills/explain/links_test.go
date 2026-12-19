@@ -83,6 +83,21 @@ func TestCheckLinksReportsEachBrokenReference(t *testing.T) {
 			lines("handbook/index.md:1: guide.md: missing file")},
 		{"an ignored file is not read",
 			map[string]string{".gitignore": "build/\n", "build/out.md": "[a](gone.md)\n"}, nil, 0, ""},
+		{"a path that a shell variable starts is built at run time and not checked",
+			map[string]string{"scripts/copy.sh": "cp -R \"$dir\" \"$target/SKILL.md\"\ncp a \"${target}/SKILL.md\"\n"}, nil, 0, ""},
+		{"a bare name can mean a rule file of either layout",
+			map[string]string{".claude/rules/agent-instructions.md": "# Agent instructions\n\n## HANDOFF.md\n", "HANDOFF.md": "# Handoff\n",
+				"CLAUDE.md": "Write it in the form of the rule file `agent-instructions.md`, section \"HANDOFF.md\".\n" +
+					"See agent-instructions.md, \"Gone\".\n"}, nil, 1,
+			lines(`CLAUDE.md:2: agent-instructions.md section "Gone": missing section`)},
+		{"a bare name of an agent instruction file that the layout lacks is no reference, a link to it is",
+			map[string]string{"CLAUDE.md": "# Project\n", ".claude/rules/a.md": "---\npaths:\n  - \"AGENTS.md\"\n---\n\nHow to write AGENTS.md, GEMINI.md and CLAUDE.md; [see](../../AGENTS.md).\n"}, nil, 1,
+			lines(".claude/rules/a.md:6: ../../AGENTS.md: missing file")},
+		{"an excluded file is not read and still counts as a target",
+			map[string]string{"db/V1__init.sql": "-- See docs/schema.md section \"Users\".\n",
+				"docs/index.md": "The first migration is [V1](../db/V1__init.sql); [gone](gone.md).\n"},
+			[]string{"--exclude-path", "db/V*.sql"}, 1,
+			lines("docs/index.md:1: gone.md: missing file")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -112,7 +127,7 @@ func TestCheckLinksNeedsAGitRepository(t *testing.T) {
 
 func TestCheckLinksRefusesAWrongUsage(t *testing.T) {
 	newProject(t, nil)
-	for _, args := range [][]string{{"--nope"}, {"extra"}, {"--docs"}} {
+	for _, args := range [][]string{{"--nope"}, {"extra"}, {"--docs"}, {"--exclude-path", ""}} {
 		if code, _, errOut := run(append([]string{"check-links"}, args...)...); code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Fatalf("%v: code %d, stderr %q", args, code, errOut)
 		}

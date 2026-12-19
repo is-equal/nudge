@@ -14,11 +14,12 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/is-equal/nudge/internal/pathglob"
 	"github.com/is-equal/nudge/internal/skills/cli"
 	"github.com/is-equal/nudge/internal/skills/markdown"
 )
 
-const linksUsage = `usage: nudge explain check-links [--docs DIR] [--roots DIR] [--names DIR] [--section-words WORD]
+const linksUsage = `usage: nudge explain check-links [--docs DIR] [--roots DIR] [--names DIR] [--section-words WORD] [--exclude-path GLOB]
 
 Check the links and anchors to the docs from the docs, code comments and agent files.
 
@@ -31,11 +32,15 @@ Exit code 1 means at least one broken reference.
 
 ` + docsFlagHelp + `  --roots DIR  a folder where a bare path like area/page.md is also looked up
                (default: the docs folder)
-  --names DIR  a folder whose files a bare name like page.md can mean (default: the docs folder)
+  --names DIR  a folder whose files a bare name like page.md can mean (default: the docs folder);
+               the rule folders .claude/rules and .agents/rules are always added
   --section-words WORD
                a word between a path and a quoted section name, in the languages of the docs
                (default: section)
-The last three can be given more than once, or with values separated by commas.
+  --exclude-path GLOB
+               files whose references are not checked, in gitignore style, such as applied
+               database migrations that must never change; they still count as targets
+The last four can be given more than once, or with values separated by commas.
 `
 
 // Text files that can hold a reference to a doc: docs, code, config and build files.
@@ -43,6 +48,15 @@ var checkedFile = regexp.MustCompile(`\.(md|markdown|mdx|rst|adoc|txt|go|kt|kts|
 	`|hpp|cs|fs|vb|rs|zig|py|rb|php|pl|lua|r|dart|ex|exs|erl|hs|clj|js|mjs|cjs|jsx|ts|tsx|vue` +
 	`|svelte|html|css|scss|sh|bash|zsh|ps1|sql|proto|graphql|tf|hcl|toml|yaml|yml|json|xml` +
 	`|properties|ini|cfg|conf|env|example)$|(^|/)(Dockerfile|Makefile|Containerfile)[^/]*$`)
+
+// ruleDirs are the rule folders of the two layouts: a bare name like agent-instructions.md can
+// mean a rule file.
+var ruleDirs = []string{".claude/rules", ".agents/rules"}
+
+// agentFiles are the instruction files of the agent tools. A bare name of one names a kind of
+// file, as in "how to write AGENTS.md", and a project keeps only the files of its own layout, so a
+// missing one is no broken reference. A link to one is still checked.
+var agentFiles = map[string]bool{"AGENTS.md": true, "CLAUDE.md": true, "GEMINI.md": true}
 
 var (
 	htmlTag    = regexp.MustCompile(`<[^>]+>`)
@@ -220,11 +234,16 @@ func (c *linkChecker) barePaths(line, base string, n int) []finding {
 		word := func(i int) bool {
 			return i < len(after) && (unicode.IsLetter(rune(after[i])) || unicode.IsDigit(rune(after[i])) || after[i] == '_')
 		}
+		// A path after $ is built by a shell script at run time, as in $target/SKILL.md.
 		if strings.HasSuffix(before, "](") || strings.HasPrefix(after, "](") || strings.HasSuffix(before, ">") ||
+			strings.HasSuffix(before, "$") ||
 			word(0) || strings.HasPrefix(after, ".") && word(1) {
 			continue
 		}
 		targets := c.resolve(p, base)
+		if len(targets) == 0 && agentFiles[p] {
+			continue
+		}
 		if len(targets) == 0 {
 			out = append(out, finding{n, p, "missing path"})
 			continue
@@ -280,10 +299,11 @@ func (c *linkChecker) checkFile(file string) []finding {
 func checkLinks(args []string, stdout, stderr io.Writer) int {
 	c := cli.New("nudge explain check-links", linksUsage)
 	docsFlag := c.String("docs", "", "")
-	var roots, names, words cli.List
+	var roots, names, words, excludes cli.List
 	c.Var(&roots, "roots", "")
 	c.Var(&names, "names", "")
 	c.Var(&words, "section-words", "")
+	c.Var(&excludes, "exclude-path", "")
 	pos, code, ok := c.Parse(args, stdout, stderr)
 	if !ok {
 		return code
@@ -305,6 +325,14 @@ func checkLinks(args []string, stdout, stderr io.Writer) int {
 	if len(words) == 0 {
 		words = []string{"section"}
 	}
+	var skip []*pathglob.Glob
+	for _, e := range excludes {
+		g, err := pathglob.Compile(e)
+		if err != nil || g == nil {
+			return c.UsageError(stderr, fmt.Sprintf("--exclude-path %q: not a glob", e))
+		}
+		skip = append(skip, g)
+	}
 	out, err := exec.Command("git", "ls-files", "-z", "-co", "--exclude-standard").Output()
 	if err != nil {
 		fmt.Fprintln(stderr, "nudge explain check-links: run it from the root of a git repository")
@@ -318,7 +346,7 @@ func checkLinks(args []string, stdout, stderr io.Writer) int {
 			lc.exist[f] = true
 		}
 	}
-	nameDirs := orDocs(names)
+	nameDirs := append(orDocs(names), ruleDirs...)
 	for _, f := range files {
 		if strings.HasPrefix(f, docs+"/") {
 			lc.docs = append(lc.docs, f)
@@ -332,7 +360,7 @@ func checkLinks(args []string, stdout, stderr io.Writer) int {
 	}
 	broken := 0
 	for _, f := range files {
-		if !checkedFile.MatchString(f) {
+		if !checkedFile.MatchString(f) || slices.ContainsFunc(skip, func(g *pathglob.Glob) bool { return g.Match(f) }) {
 			continue
 		}
 		for _, b := range lc.checkFile(f) {
