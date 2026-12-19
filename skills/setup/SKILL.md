@@ -29,8 +29,8 @@ setup needs the whole kit (the plugin or a clone of the kit repository) and stop
      of another tool.
    - Neither: a new project. An `AGENTS.md` or `CLAUDE.md` without nudge blocks keeps its
      content; the kit blocks and sections are added around it.
-2. Check the `nudge` CLI with `nudge version`. If it is missing, or older than the kit's
-   `plugin.json`, show the install command for the person's system from the kit's README
+2. Check the `nudge` CLI with `nudge version`. If it is missing, or warns that it is older than
+   the kit, show the install command for the person's system from the kit's README
    (Install), and run it only after their explicit OK. If the project already uses nudge, run
    `nudge sync --check --kit <kit root>`. If it exits with 1, a kit copy differs from the
    installed kit (an older copy or a local edit) or a kit block is missing or doubled: report
@@ -122,10 +122,10 @@ Skip one only when the person says so.
   The steps of each tool are in [references/tools.md](references/tools.md); they include the
   command that installs each plugin, for example `/plugin install nudge-git@nudge` in Claude
   Code. Each plugin starts its server by name, so the binary must be on the `PATH` that the
-  agent tool sees: check with `git-mcp --version` and `filesystem-mcp --version`. When one is missing or older than the kit,
-  show the install command of the person's system from the kit's README (Install) and let them
-  run it; run it yourself only after their explicit OK. In the required level,
-  add a line to the instruction file that names the servers the project requires. The skills
+  agent tool sees: check with `git-mcp --version` and `filesystem-mcp --version`. When one is
+  missing, or older than the `--expect-version` in its plugin's MCP files, show the install
+  command of the person's system from the kit's README (Install) and let them run it; run it
+  yourself only after their explicit OK. In the required level, add a line to the instruction file that names the servers the project requires. The skills
   never need the servers.
 - Security values: the rules `security.md` and `dependencies.md` leave some values to the
   project, because the official sources disagree or give no number. If the person opts in:

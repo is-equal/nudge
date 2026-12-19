@@ -89,3 +89,29 @@ func TestTheUpdateCommandFollowsTheWayTheBinaryWasInstalled(t *testing.T) {
 		t.Fatalf("release: %q", got)
 	}
 }
+
+func TestOnlyAMajorOrMinorReleaseMakesABinaryTooOld(t *testing.T) {
+	for _, tc := range []struct {
+		have, want string
+		older      bool
+	}{
+		{"0.1.0", "0.1.5", false},
+		{"0.1.9", "0.2.0", true},
+		{"1.4.0", "2.0.0", true},
+		{"0.2.0", "0.1.9", false},
+		{"dev", "0.2.0", false},
+	} {
+		if got := contract.OlderMinor(tc.have, tc.want); got != tc.older {
+			t.Errorf("%s < %s: got %v", tc.have, tc.want, got)
+		}
+	}
+}
+
+func TestWithNoVersionTheUpdateCommandTakesTheLatestRelease(t *testing.T) {
+	if got := contract.UpdateCommand("git-mcp", contract.OriginGoInstall, ""); got != "go install github.com/is-equal/nudge/cmd/git-mcp@latest" {
+		t.Fatalf("go install: %q", got)
+	}
+	if got := contract.UpdateCommand("git-mcp", contract.OriginRelease, ""); strings.Contains(got, "with the version") {
+		t.Fatalf("release: %q", got)
+	}
+}

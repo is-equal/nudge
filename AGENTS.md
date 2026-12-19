@@ -23,10 +23,13 @@ This repository is the nudge kit itself. Read `README.md` for its layout.
 ## Releases
 
 - Raise `version` in every plugin manifest, `plugins/` included, for each release, because Claude
-  Code keeps each user on its cached copy until the version changes, and the MCP plugins expect
-  the servers of that version. Raise it in the commit that calls for it: `feat` raises the minor,
-  `fix` and `perf` the patch (`go run ./scripts/check version`). `go run ./scripts/check manifests`
-  keeps the manifests equal, and the release workflow publishes the version once.
+  Code keeps each user on its cached copy until the version changes. Raise it in the commit that
+  calls for it: `feat` raises the minor, `fix` and `perf` the patch (`go run ./scripts/check
+  version`). `go run ./scripts/check manifests` keeps the manifests equal, and the release
+  workflow publishes the version once.
+- The `--expect-version` of an MCP plugin is the lowest server version that the plugin needs.
+  Raise it, in the plugin's three MCP files, only in the commit where the plugin starts to need a
+  newer server, so a release that changes no server never asks anyone to update.
 
 ## Checks
 

@@ -46,11 +46,18 @@ func VersionLine(name, version string) string {
 	return name + " " + v + " (" + origin + ")"
 }
 
-// UpdateCommand tells how to bring the binary name to version want, the same way it was
-// installed: go install for a go install, else the install script.
+// UpdateCommand tells how to update the binary name the same way it was installed: go install
+// for a go install, else the install script. want is the version to install, or "" for the
+// latest release.
 func UpdateCommand(name, origin, want string) string {
 	if origin == OriginGoInstall {
+		if want == "" {
+			return "go install github.com/is-equal/nudge/cmd/" + name + "@latest"
+		}
 		return "go install github.com/is-equal/nudge/cmd/" + name + "@v" + want
+	}
+	if want == "" {
+		return "the nudge install script again (see the kit's README)"
 	}
 	return "the nudge install script again with the version " + want + " (see the kit's README)"
 }
@@ -69,7 +76,7 @@ func (s *Server) versionWarning() string {
 	if want == "" || !Older(have, want) || !s.warned.CompareAndSwap(false, true) {
 		return ""
 	}
-	return fmt.Sprintf("the installed %s is version %s, older than the %s that its plugin expects; tell the person to run %s, then restart the agent tool", s.Cfg.Name, have, want, UpdateCommand(s.Cfg.Name, s.Cfg.Origin, want))
+	return fmt.Sprintf("the installed %s is version %s, older than the %s that its plugin expects; tell the person to run %s, then restart the agent tool", s.Cfg.Name, have, want, UpdateCommand(s.Cfg.Name, s.Cfg.Origin, ""))
 }
 
 // Older reports whether version a is below b, both MAJOR.MINOR.PATCH without the v. A version
@@ -81,4 +88,14 @@ func Older(a, b string) bool {
 		return false
 	}
 	return semver.Compare(strings.SplitN(va, "-", 2)[0], strings.SplitN(vb, "-", 2)[0]) < 0
+}
+
+// OlderMinor reports whether version a is below b in its major or minor part. A patch release
+// adds no interface, so it never makes an older binary too old.
+func OlderMinor(a, b string) bool {
+	va, vb := semver.Canonical("v"+a), semver.Canonical("v"+b)
+	if va == "" || vb == "" {
+		return false
+	}
+	return semver.Compare(semver.MajorMinor(va), semver.MajorMinor(vb)) < 0
 }

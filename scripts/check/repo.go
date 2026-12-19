@@ -78,11 +78,11 @@ var marketplaces = []string{".claude-plugin/marketplace.json", ".agents/plugins/
 
 // CheckManifests returns the problems of the plugin manifests under root:
 //   - each plugin's manifests agree on name, version and description;
-//   - every plugin has the same version, because the release carries the version of plugin.json
-//     and the MCP plugins ask for the server of that version;
+//   - every plugin has the same version, because the release carries the version of plugin.json;
 //   - both marketplaces list every plugin;
 //   - each MCP file of an MCP plugin starts only its server, by name from PATH, with
-//     --expect-version and the plugin's version; the Claude Code file also passes the project
+//     --expect-version and the lowest server version that the plugin needs, the same in its three
+//     files and not above the plugin's version; the Claude Code file also passes the project
 //     folder as --root.
 func CheckManifests(root string) []string {
 	var problems []string
@@ -144,24 +144,39 @@ func CheckManifests(root string) []string {
 	}
 	for _, folder := range []string{"plugins/nudge-filesystem", "plugins/nudge-git"} {
 		server, version := servers[folder], versions[folder]
+		expected := map[string]string{}
 		for _, name := range mcpFiles {
-			problems = append(problems, mcpProblems(root, folder, name, server, version)...)
+			p, want := mcpProblems(root, folder, name, server)
+			problems = append(problems, p...)
+			expected[filepath.ToSlash(filepath.Join(folder, name))] = want
+		}
+		if distinct(expected) > 1 {
+			problems = append(problems, fmt.Sprintf("the --expect-version of %s differs: %v", folder, expected))
+		}
+		for path, want := range expected {
+			if _, ok := parseVersion(want); !ok {
+				problems = append(problems, fmt.Sprintf("%s must pass --expect-version MAJOR.MINOR.PATCH, got %q", path, want))
+			} else if contract.Older(version, want) {
+				problems = append(problems, fmt.Sprintf("%s expects server %s, above the plugin's version %s", path, want, version))
+			}
 		}
 	}
 	return problems
 }
 
-func mcpProblems(root, folder, name, server, version string) []string {
+// mcpProblems returns the problems of one MCP file and the server version it expects.
+func mcpProblems(root, folder, name, server string) ([]string, string) {
 	path := filepath.ToSlash(filepath.Join(folder, name))
 	data, err := loadJSON(filepath.Join(root, folder, name))
 	if err != nil {
-		return []string{err.Error()}
+		return []string{err.Error()}, ""
 	}
 	entries, _ := data["mcpServers"].(map[string]any)
 	if len(entries) != 1 {
-		return []string{fmt.Sprintf("%s must declare one server, got %d", path, len(entries))}
+		return []string{fmt.Sprintf("%s must declare one server, got %d", path, len(entries))}, ""
 	}
 	var problems []string
+	want := ""
 	for _, e := range entries {
 		entry, _ := e.(map[string]any)
 		if cmd, _ := entry["command"].(string); cmd != server {
@@ -173,14 +188,22 @@ func mcpProblems(root, folder, name, server, version string) []string {
 			s, _ := a.(string)
 			args = append(args, s)
 		}
-		if !hasPair(args, "--expect-version", version) {
-			problems = append(problems, fmt.Sprintf("%s must pass --expect-version %s, got %v", path, version, args))
-		}
+		want = valueOf(args, "--expect-version")
 		if name == ".mcp.json" && !hasPair(args, "--root", "${CLAUDE_PROJECT_DIR}") {
 			problems = append(problems, fmt.Sprintf("%s must pass --root ${CLAUDE_PROJECT_DIR}, got %v", path, args))
 		}
 	}
-	return problems
+	return problems, want
+}
+
+// valueOf returns the value that follows flagName in args, or "".
+func valueOf(args []string, flagName string) string {
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == flagName {
+			return args[i+1]
+		}
+	}
+	return ""
 }
 
 func hasPair(args []string, flagName, value string) bool {

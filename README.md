@@ -108,9 +108,9 @@ that the agent tool sees.
 
 To update, run the same command again, or the update skill. `--version` says where each binary
 came from, `(release)` or `(go install)`, so the update keeps the same way and the same folder.
-Each plugin passes its own version to its server (`--expect-version`), and a server older than its
-plugin adds a warning to its first answer with the command to update. The `nudge` CLI does the same
-against the kit version.
+Each plugin passes the lowest server version it needs (`--expect-version`), and an older server
+adds a warning to its first answer with the command to update. The `nudge` CLI warns when its
+major or minor version is below the kit's; a patch release of the kit never asks for an update.
 
 ## MCP servers
 
@@ -182,7 +182,8 @@ new push cancels the check of the commit before. On `main`, when they pass and t
 binaries of `nudge`, git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and
 their `SHA256SUMS`. There is no release branch and no release pull request. A release is never
 cancelled, because a cancel during the upload would leave half an immutable release. The
-manifests carry the version because each MCP plugin expects the server of its own version.
+manifests carry the version because Claude Code keeps each user on its cached copy until the
+version changes.
 
 The commit types decide the lowest version that the manifests must carry (Conventional Commits,
 Semantic Versioning). `scripts/check.sh` fails when the manifests are below it:

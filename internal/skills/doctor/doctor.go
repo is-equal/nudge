@@ -168,7 +168,7 @@ func openKit(w io.Writer, version, dir string) string {
 	var manifest struct{ Version string }
 	data, err := os.ReadFile(filepath.Join(kit, "plugin.json"))
 	have, origin := contract.Describe(version)
-	if err == nil && json.Unmarshal(data, &manifest) == nil && contract.Older(have, manifest.Version) {
+	if err == nil && json.Unmarshal(data, &manifest) == nil && contract.OlderMinor(have, manifest.Version) {
 		fmt.Fprintf(w, "warn nudge %s is older than the kit %s; run %s\n", have, manifest.Version,
 			contract.UpdateCommand("nudge", origin, manifest.Version))
 	}
