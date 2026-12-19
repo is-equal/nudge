@@ -110,7 +110,8 @@ To update, run the same command again, or the update skill. `--version` says whe
 came from, `(release)` or `(go install)`, so the update keeps the same way and the same folder.
 Each plugin passes the lowest server version it needs (`--expect-version`), and an older server
 adds a warning to its first answer with the command to update. The `nudge` CLI warns when its
-major or minor version is below the kit's; a patch release of the kit never asks for an update.
+major or minor version is below the kit's. A patch release of the kit only fixes bugs, so the
+CLI then shows a note with the same command and never a warning.
 
 ## MCP servers
 

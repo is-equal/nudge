@@ -135,6 +135,38 @@ func TestAnOlderBinaryWarnsWithTheUpdateCommand(t *testing.T) {
 	}
 }
 
+func TestABinaryAPatchBehindTheKitGetsANoteAndAMinorBehindAWarning(t *testing.T) {
+	fake := t.TempDir()
+	for _, f := range []string{"templates/AGENTS.md", "templates/rules/agent-instructions.md"} {
+		data, err := os.ReadFile(filepath.Join(kit, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, fake, f, string(data))
+	}
+	put(t, fake, "plugin.json", `{"name": "nudge", "version": "1.4.2"}`)
+	root := newProject(t)
+	for version, want := range map[string]string{
+		"1.4.1": "note nudge 1.4.1 is a patch behind the kit 1.4.2, which only fixes bugs; to update, run the nudge install script again with the version 1.4.2",
+		"1.3.9": "warn nudge 1.3.9 is older than the kit 1.4.2; run the nudge install script again with the version 1.4.2",
+		"1.4.2": "",
+	} {
+		for name, run := range map[string]func() string{
+			"doctor": func() string { _, out := doctorCmd(version, root, "--kit", fake); return out },
+			"sync": func() string {
+				var out strings.Builder
+				SyncMain(version, []string{root, "--kit", fake, "--check"}, &out, &out)
+				return out.String()
+			},
+		} {
+			first, _, _ := strings.Cut(run(), "\n")
+			if got := strings.HasPrefix(first, "note nudge") || strings.HasPrefix(first, "warn nudge"); got != (want != "") || (want != "" && !strings.HasPrefix(first, want)) {
+				t.Errorf("%s %s: first line %q, want %q", name, version, first, want)
+			}
+		}
+	}
+}
+
 func TestNudgeKitGivesTheKitWhenTheFlagIsMissing(t *testing.T) {
 	root := newProject(t)
 	t.Setenv("NUDGE_KIT", kit)

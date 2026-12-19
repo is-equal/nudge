@@ -155,7 +155,9 @@ func kitFlag(cmd *cli.Command) *string {
 
 // openKit returns the kit root, or "" when dir is empty or holds no kit templates. When the kit's
 // plugin.json has a higher version than the binary, it first prints one line with the command
-// that updates the binary the way it was installed; a "dev" build never warns.
+// that updates the binary the way it was installed: a warning for a major or minor release,
+// which can bring commands the kit uses, and a note for a patch release, which only fixes bugs.
+// A "dev" build never warns.
 func openKit(w io.Writer, version, dir string) string {
 	if dir == "" {
 		return ""
@@ -168,9 +170,15 @@ func openKit(w io.Writer, version, dir string) string {
 	var manifest struct{ Version string }
 	data, err := os.ReadFile(filepath.Join(kit, "plugin.json"))
 	have, origin := contract.Describe(version)
-	if err == nil && json.Unmarshal(data, &manifest) == nil && contract.OlderMinor(have, manifest.Version) {
-		fmt.Fprintf(w, "warn nudge %s is older than the kit %s; run %s\n", have, manifest.Version,
-			contract.UpdateCommand("nudge", origin, manifest.Version))
+	if err == nil && json.Unmarshal(data, &manifest) == nil {
+		switch {
+		case contract.OlderMinor(have, manifest.Version):
+			fmt.Fprintf(w, "warn nudge %s is older than the kit %s; run %s\n", have, manifest.Version,
+				contract.UpdateCommand("nudge", origin, manifest.Version))
+		case contract.Older(have, manifest.Version):
+			fmt.Fprintf(w, "note nudge %s is a patch behind the kit %s, which only fixes bugs; to update, run %s\n", have, manifest.Version,
+				contract.UpdateCommand("nudge", origin, manifest.Version))
+		}
 	}
 	return resolve(kit)
 }
