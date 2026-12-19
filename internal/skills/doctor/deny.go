@@ -1,0 +1,109 @@
+package doctor
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/is-equal/nudge/internal/secretfiles"
+)
+
+const claudeSettings = ".claude/settings.json"
+
+// checkClaudeDeny checks the permissions.deny list of Claude Code's project settings: each rule
+// once, in one form, and a Read and an Edit rule for each secret-file pattern of nudge.yaml, as
+// the setup skill writes them.
+func (c *checker) checkClaudeDeny() {
+	var deny []string
+	if p := c.path(claudeSettings); isFile(p) {
+		var s struct {
+			Permissions struct {
+				Deny []string `json:"deny"`
+			} `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(c.read(p)), &s); err != nil {
+			c.error("%s: %v", claudeSettings, err)
+			return
+		}
+		deny = s.Permissions.Deny
+	}
+	patterns, ok := c.secretPatterns()
+	if !ok || (len(deny) == 0 && len(patterns) == 0) {
+		return
+	}
+	problems := false
+	seen := map[string]string{}
+	var repeated []string
+	for _, rule := range deny {
+		key := sameRule(rule)
+		if first, ok := seen[key]; ok {
+			repeated = append(repeated, describeRepeat(first, rule))
+			continue
+		}
+		seen[key] = rule
+	}
+	if len(repeated) > 0 {
+		problems = true
+		c.warn("%s: permissions.deny repeats %s; keep each rule once", claudeSettings, strings.Join(repeated, ", "))
+	}
+	var missing []string
+	for _, p := range patterns {
+		for _, tool := range []string{"Read", "Edit"} {
+			rule := tool + "(" + p + ")"
+			if _, ok := seen[sameRule(rule)]; !ok {
+				missing = append(missing, rule)
+			}
+		}
+	}
+	if len(missing) > 0 {
+		problems = true
+		c.warn("%s: permissions.deny lacks %s for the secret files of %s; run the setup skill", claudeSettings, strings.Join(missing, ", "), secretfiles.ConfigFile)
+	}
+	if !problems {
+		c.ok("%s: permissions.deny has each rule once and covers the secret files", claudeSettings)
+	}
+}
+
+// secretPatterns returns the secret_files patterns of the project's nudge.yaml; ok is false when
+// the file cannot be read, which is reported.
+func (c *checker) secretPatterns() ([]string, bool) {
+	p := c.path(secretfiles.ConfigFile)
+	if !isFile(p) {
+		return nil, true
+	}
+	var cfg struct {
+		SecretFiles []string `yaml:"secret_files"`
+	}
+	if err := yaml.Unmarshal([]byte(c.read(p)), &cfg); err != nil {
+		c.error("%s: %v", secretfiles.ConfigFile, err)
+		return nil, false
+	}
+	if err := secretfiles.Parse([]byte(c.read(p))).Err(); err != nil {
+		c.error("%s: %v", secretfiles.ConfigFile, err)
+		return nil, false
+	}
+	return cfg.SecretFiles, true
+}
+
+// sameRule gives two forms of one rule the same key: Claude Code matches a bare file name at any
+// depth, so Read(.env) and Read(**/.env) are the same rule.
+func sameRule(rule string) string {
+	open := strings.IndexByte(rule, '(')
+	if open < 0 || !strings.HasSuffix(rule, ")") {
+		return rule
+	}
+	tool, path := rule[:open], rule[open+1:len(rule)-1]
+	if rest, ok := strings.CutPrefix(path, "**/"); ok && !strings.Contains(rest, "/") {
+		path = rest
+	}
+	return tool + "(" + path + ")"
+}
+
+func describeRepeat(first, again string) string {
+	if first == again {
+		return first
+	}
+	return fmt.Sprintf("%s as %s", first, again)
+}

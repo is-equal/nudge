@@ -63,10 +63,20 @@ plugin, each collaborator runs `claude plugin install nudge-filesystem@nudge --s
 The plugin starts its server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
 `mcp__plugin_nudge-filesystem_filesystem__<tool>` and `mcp__plugin_nudge-git_git__<tool>`.
 
-Secret files: `permissions.deny` in `.claude/settings.json`, a `Read(<pattern>)` and an
-`Edit(<pattern>)` rule for each pattern of `nudge.yaml`, with gitignore syntax, for example
-`"Read(./.env)"`, `"Read(./.env.*)"`, `"Read(**/*.pem)"`. They cover Claude's file tools and, best
-effort, shell commands it can parse; they do not cover MCP tools.
+Secret files: `permissions.deny` in `.claude/settings.json`. Claude's `Read` and `Edit` rules use
+the gitignore syntax of `nudge.yaml`, `!` included, so copy each pattern as it is, in the order of
+`nudge.yaml`: one `Read(<pattern>)` and one `Edit(<pattern>)` per pattern, for example
+`"Read(.env)"`, `"Edit(.env)"`, `"Read(!.env.example)"`, `"Edit(!.env.example)"`. Never write a
+second form of the same pattern: `Read(.env)` and `Read(**/.env)` are the same rule, and
+`Read(./.env)` covers less. They cover Claude's file tools and, best effort, shell commands it can
+parse; they do not cover MCP tools.
+
+Merging `permissions.deny`, for every step that writes it: keep the entries that are there, the
+person's own included, and add only the rules that are missing, each once. On a later setup run,
+compare with what the file has, and when the person removes a pattern or a level, take out only
+the rules that setup wrote for it. Show the resulting list in the diff. The bare `"Edit"` of the
+required level below already denies every edit; keep the `Edit(<pattern>)` rules too, so the
+files stay protected when the person lowers the level.
 
 Required MCP servers: `permissions.deny` in `.claude/settings.json`. A bare tool name removes the
 tool from Claude.

@@ -687,6 +687,9 @@ func run(root, kit string) *report {
 		c.checkClaude()
 		c.checkClaudeSkills()
 	}
+	if slices.Contains(tools, claudeCode) || l.claudeOnly {
+		c.checkClaudeDeny()
+	}
 	c.checkSkills()
 	c.checkHandoff()
 	c.checkSizeAndTerms()
