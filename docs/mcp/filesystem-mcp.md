@@ -230,6 +230,8 @@ and the exact path:
   outside the project as inside it.
 - A path outside that leads into the project through a symlink is a path of the project: its
   secret files stay refused, and nothing is asked.
+- The code of a dependency needs no question: its language's own tool prints it from the shell,
+  for example `go doc -src net/http.Client` for Go, which reads the module cache.
 
 ## Security
 

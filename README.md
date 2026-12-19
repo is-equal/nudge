@@ -84,22 +84,28 @@ The skills need the `nudge` CLI, and the MCP plugins need their server: three Go
 `nudge`, `git-mcp` and `filesystem-mcp`, with no runtime to install. The install scripts download
 them from the GitHub release, check them against its `SHA256SUMS` and put them in a folder of
 yours. They change no PATH and no shell profile; when the folder is not on PATH, they say how to
-add it. Read a script before you run it, if you prefer: download it, read it, then run the file.
+add it. Download the script, read it, then run the file: the kit's own rules never pipe a
+downloaded script into a shell, because what runs is then never seen.
 
 macOS and Linux, into `~/.local/bin` (`--dir DIR` for another folder):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/is-equal/nudge/main/install.sh | sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/is-equal/nudge/main/install.sh
+less install.sh
+sh install.sh
 ```
 
 Windows, into `%LOCALAPPDATA%\Programs\nudge\bin` (`NUDGE_DIR` for another folder):
 
 ```powershell
-irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 -OutFile install.ps1
+Get-Content install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 Both install the latest release, or the one of `--version` (`NUDGE_VERSION` on Windows), and every
-binary, or only the ones named (`sh -s -- git-mcp`; `NUDGE_SERVERS=git-mcp`).
+binary, or only the ones named (`sh install.sh git-mcp`; `NUDGE_SERVERS=git-mcp`). A shortcut
+that skips the reading, for those who accept that: `curl -fsSL <url> | sh` and `irm <url> | iex`.
 
 An alternative for those who already use Go 1.27 or later: `go install
 github.com/is-equal/nudge/cmd/nudge@latest`, and the same for `cmd/git-mcp` and
