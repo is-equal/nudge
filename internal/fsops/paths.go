@@ -23,6 +23,11 @@ type loc struct {
 func (f *server) locate(p string) (loc, *contract.Error) {
 	dir, rel, err := f.s.Roots.Resolve(p)
 	if err != nil {
+		// Only a path outside every root gets the hint: a secret file or .git is refused with the
+		// same code elsewhere, and other tools must not be pointed at them.
+		if err.Code == contract.PathNotAllowed {
+			err.Message += outsideHint
+		}
 		return loc{}, err
 	}
 	if rel == "" {
@@ -30,6 +35,10 @@ func (f *server) locate(p string) (loc, *contract.Error) {
 	}
 	return loc{root: f.roots[dir], dir: dir, rel: rel}, nil
 }
+
+// outsideHint sends the agent to its own file tools for a file outside the project, as the server
+// instructions say.
+const outsideHint = "; for a file outside the project, such as your memory, plans or scratch files, use your agent tool's own file tools"
 
 func (f *server) display(l loc) string {
 	rel := l.rel
