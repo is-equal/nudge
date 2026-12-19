@@ -1,6 +1,6 @@
 {
   "name": "nudge-filesystem",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The filesystem-mcp server of nudge: file tools with previews, backups and safe writes for AI coding agents.",
   "author": {
     "name": "is-equal"
