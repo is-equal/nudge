@@ -33,6 +33,8 @@ type setup struct {
 	nudge string
 	// before prepares the root before the server opens it.
 	before func(root string)
+	// client shapes the test client, such as one that answers questions.
+	client mcptest.ClientOptions
 }
 
 func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
@@ -73,7 +75,7 @@ func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
 		t.Fatal(err)
 	}
 	e.snap = snap
-	e.c = mcptest.Connect(t, s)
+	e.c = mcptest.ConnectWith(t, s, st.client)
 	return e
 }
 
@@ -82,6 +84,7 @@ func withOptions(o fsops.Options) func(*setup)         { return func(s *setup) {
 func allowDestructive(c *contract.Config)              { c.AllowDestructive = true }
 func withNudge(yaml string) func(*setup)               { return func(s *setup) { s.nudge = yaml } }
 func beforeOpen(f func(root string)) func(*setup)      { return func(s *setup) { s.before = f } }
+func withClient(o mcptest.ClientOptions) func(*setup)  { return func(s *setup) { s.client = o } }
 
 func (e *env) put(rel, content string) string {
 	e.t.Helper()

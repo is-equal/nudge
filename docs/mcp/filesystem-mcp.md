@@ -206,10 +206,35 @@ the backup of an apply records their state when the call ends. A backup
 that no apply made has no such record. Every other
 approval is the agent tool's own: its allow, ask and deny rules, which read the tool annotations.
 
+## Outside the project
+
+A path outside the roots and the temp folders is reached only when the person allows it. The
+server asks through the client (MCP elicitation) with a form that names the action, read or change,
+and the exact path:
+
+- **Once** allows this call only. **Folder** also allows the later calls of the same kind below the
+  folder of the path, until the agent tool restarts. A folder allowed for changes is readable too.
+- Only an `accept` whose content has `allow: true` is consent. A decline, a cancel, an empty or
+  broken answer, or an error is a refusal, and the agent is told not to reach the path another way.
+- A client without elicitation gets `PATH_NOT_ALLOWED`, which points the agent to its own file
+  tools. A client with no person to ask answers by itself: in a headless run Claude Code cancels,
+  and Codex and Antigravity decline. A person who wants Claude Code to allow without a question can
+  answer with an `Elicitation` hook in their own settings; the kit writes none.
+- A path that can hold credentials (the list of the setup skill's secret-files.md, `~/.gnupg`), the
+  settings of an agent tool (`~/.claude/settings*.json`, `~/.claude.json`, `~/.codex`, `~/.gemini`,
+  any `.mcp.json`) or a shell's start files (`~/.zshrc`, `~/.bashrc`, `~/.profile` and the others)
+  is asked for each call, never for a folder. A search or a listing outside the project leaves
+  those paths out, and the folders of the roots too, whose own rules apply through the root.
+- A change outside the project has a backup like any other, and its restore asks again.
+- The state folder, with the backups, is never reached and never asked for. `.git` stays refused
+  outside the project as inside it.
+- A path outside that leads into the project through a symlink is a path of the project: its
+  secret files stay refused, and nothing is asked.
+
 ## Security
 
 - **Roots.** Every path is checked against the roots by whole path parts. `..`, NUL bytes and
-  paths outside a root are refused. Files are opened through `os.Root`, so a symlink that points
+  paths outside a root are refused unless the person allows them (Outside the project). Files are opened through `os.Root`, so a symlink that points
   outside a root is not followed, even when it is created between the check and the open.
 - **Symlinks.** Reads follow a symlink only when its target stays in the root. Writes refuse a path
   whose parent folders include a symlink, and act on a final symlink itself, never on its target.

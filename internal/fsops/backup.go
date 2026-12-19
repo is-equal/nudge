@@ -310,13 +310,13 @@ type restorable struct {
 
 // validate resolves every entry through the roots again and checks every blob against its hash.
 // Nothing is written before all entries pass.
-func (f *server) validate(root *os.Root, m manifest, only []loc, guardGit bool) ([]restorable, *contract.Error) {
+func (f *server) validate(ac *access, root *os.Root, m manifest, only []loc, guardGit bool) ([]restorable, *contract.Error) {
 	var out []restorable
 	for _, e := range m.Entries {
 		if !filepath.IsLocal(e.Rel) && e.Rel != "." {
 			return nil, contract.Errorf(contract.PathNotAllowed, "the backup holds a path that leaves its root: %q", e.Rel)
 		}
-		at, perr := f.locate(filepath.Join(e.Root, e.Rel))
+		at, perr := f.locate(ac, filepath.Join(e.Root, e.Rel), e.Root)
 		if perr != nil || at.dir != filepath.Clean(e.Root) {
 			return nil, contract.Errorf(contract.PathNotAllowed, "the backup holds a path outside the allowed roots: %q", e.Rel)
 		}
@@ -551,7 +551,7 @@ func (f *server) stillSealed(it restorable) bool {
 
 // seal records the state that the directories and the absent paths of a backup have after the
 // apply, so that undoing that apply needs no permission as long as nothing changed.
-func (f *server) seal(id string) {
+func (f *server) seal(ac *access, id string) {
 	root, err := f.backups.open(true)
 	if err != nil {
 		return
@@ -564,7 +564,7 @@ func (f *server) seal(id string) {
 		if en.Existed && en.Type != "dir" {
 			continue
 		}
-		at, perr := f.locate(filepath.Join(en.Root, en.Rel))
+		at, perr := f.locate(ac, filepath.Join(en.Root, en.Rel), en.Root)
 		if perr != nil {
 			continue
 		}

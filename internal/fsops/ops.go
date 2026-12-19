@@ -95,13 +95,13 @@ func (p planned) touched() []loc {
 }
 
 // plan checks every change before anything runs: its op, its fields, its paths and its limits.
-func (f *server) plan(changes []change) ([]planned, *contract.Error) {
+func (f *server) plan(ac *access, changes []change) ([]planned, *contract.Error) {
 	if e := f.batchLimit(len(changes), "changes"); e != nil {
 		return nil, e
 	}
 	plan := make([]planned, len(changes))
 	for i, c := range changes {
-		p, e := f.planOne(i, c)
+		p, e := f.planOne(ac, i, c)
 		if e != nil {
 			return nil, withIndex(e, i)
 		}
@@ -110,7 +110,7 @@ func (f *server) plan(changes []change) ([]planned, *contract.Error) {
 	return plan, nil
 }
 
-func (f *server) planOne(i int, c change) (planned, *contract.Error) {
+func (f *server) planOne(ac *access, i int, c change) (planned, *contract.Error) {
 	allowed, ok := opFields[c.Op]
 	if !ok {
 		return planned{}, contract.Errorf(contract.InvalidArgument, "unknown op %q", c.Op)
@@ -125,11 +125,11 @@ func (f *server) planOne(i int, c change) (planned, *contract.Error) {
 	}
 	p := planned{index: i, c: c}
 	var e *contract.Error
-	if p.at, e = f.locate(c.Path); e != nil {
+	if p.at, e = f.locate(ac, c.Path); e != nil {
 		return planned{}, e
 	}
 	if p.hasTo() {
-		if p.to, e = f.locate(c.To); e != nil {
+		if p.to, e = f.locate(ac, c.To); e != nil {
 			return planned{}, e
 		}
 	}

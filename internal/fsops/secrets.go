@@ -50,6 +50,9 @@ func loadSecrets(root fs.FS, dir string, timeout time.Duration) *secrets {
 
 // secretPath reports whether the path of l is a secret file, without following symlinks.
 func (f *server) secretPath(l loc) bool {
+	if f.isOutside(l.dir) {
+		return !l.approved && f.hidden(filepath.Join(l.dir, l.rel))
+	}
 	s := f.secrets[l.dir]
 	return s != nil && !l.isRoot() && s.Match(l.fsPath())
 }
@@ -57,6 +60,9 @@ func (f *server) secretPath(l loc) bool {
 // walkSecret returns the check of a walk from start. A walk follows no symlink below its start,
 // so the start is resolved once: a file at start/x is the file at real/x, and both paths count.
 func (f *server) walkSecret(start loc) func(loc) bool {
+	if f.isOutside(start.dir) {
+		return func(l loc) bool { return (l != start || !l.approved) && f.hidden(filepath.Join(l.dir, l.rel)) }
+	}
 	s := f.secrets[start.dir]
 	if s == nil || s.None() {
 		return func(loc) bool { return false }
@@ -82,6 +88,9 @@ func (f *server) walkSecret(start loc) func(loc) bool {
 
 // isSecret reports whether l, or the file that l leads to through symlinks, is a secret file.
 func (f *server) isSecret(l loc) bool {
+	if f.isOutside(l.dir) {
+		return f.secretPath(l)
+	}
 	s := f.secrets[l.dir]
 	if s == nil || l.isRoot() || s.None() {
 		return false
@@ -102,6 +111,9 @@ func (f *server) isSecret(l loc) bool {
 
 // secretRefusal is the answer to a tool that would read or change a secret file.
 func (f *server) secretRefusal(l loc) *contract.Error {
+	if f.isOutside(l.dir) {
+		return contract.Errorf(contract.PathNotAllowed, "the path can hold credentials or the settings of an agent tool, or it is the server's backups or a project folder, so the tools reach it only by its own path and with the person's consent").On(f.display(l))
+	}
 	if s := f.secrets[l.dir]; s != nil && s.Err() != nil {
 		return contract.Errorf(contract.PathNotAllowed, "%s cannot be used (%v), so every file counts as secret; fix it and restart the agent tool", ConfigFile, s.Err()).On(f.display(l))
 	}

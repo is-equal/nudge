@@ -66,6 +66,8 @@ type server struct {
 	backups *backupStore
 	// secrets are the secret-file rules of each root, from its nudge.yaml.
 	secrets map[string]*secrets
+	// out holds what the person allowed outside the project (outside.go).
+	out outsideState
 }
 
 // Register opens each root and adds the file tools to s.
@@ -233,7 +235,7 @@ func (f *server) lockSet(locs []loc) []lockReq {
 	}
 	if len(reqs) == 0 {
 		dir := f.s.Roots.Dirs()[0]
-		return writerLocks(dir, f.roots[dir], dir, true)
+		return writerLocks(dir, f.rootOf(dir), dir, true)
 	}
 	if distinctFolders(reqs) > maxLockFolders {
 		return f.commonAncestorLocks(locs)
@@ -275,7 +277,7 @@ func (f *server) commonAncestorLocks(locs []loc) []lockReq {
 	}
 	var reqs []lockReq
 	for dir, at := range common {
-		reqs = append(reqs, writerLocks(dir, f.roots[dir], at, true)...)
+		reqs = append(reqs, writerLocks(dir, f.rootOf(dir), at, true)...)
 	}
 	return reqs
 }

@@ -51,7 +51,7 @@ func RegisterForTest(s *contract.Server, opts Options) (func(label string, paths
 	return func(label string, paths ...string) (string, error) {
 		var targets []loc
 		for _, p := range paths {
-			l, e := f.locate(p)
+			l, e := f.locate(nil, p)
 			if e != nil {
 				return "", e
 			}
@@ -64,3 +64,6 @@ func RegisterForTest(s *contract.Server, opts Options) (func(label string, paths
 		return m.ID, nil
 	}, nil
 }
+
+// SensitiveIn reports whether p, below the home folder home, is a path the person allows by name.
+var SensitiveIn = sensitiveIn

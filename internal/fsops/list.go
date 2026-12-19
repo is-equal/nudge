@@ -78,7 +78,7 @@ func (f *server) listDirectory(ctx context.Context, c *contract.Call, in listIn)
 	if _, err := path.Match(in.Pattern, ""); err != nil {
 		return contract.Fail("Invalid pattern", contract.Errorf(contract.InvalidArgument, "pattern is not a valid glob: %v", err))
 	}
-	start, e := f.locateReadable(in.Path)
+	start, e := f.locateReadable(reading(c), in.Path)
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}
@@ -298,7 +298,7 @@ func (f *server) getMetadata(ctx context.Context, c *contract.Call, in metaIn) c
 	var errs []*contract.Error
 	hash := f.newHasher(ctx)
 	for i, p := range in.Paths {
-		m, e := f.metadataOf(p, in.IncludeSHA256, hash)
+		m, e := f.metadataOf(reading(c), p, in.IncludeSHA256, hash)
 		if e != nil {
 			m = metaOut{Path: p, Error: contract.AsItem(e)}
 			errs = append(errs, e.On(p))
@@ -310,8 +310,8 @@ func (f *server) getMetadata(ctx context.Context, c *contract.Call, in metaIn) c
 	return res
 }
 
-func (f *server) metadataOf(p string, withSHA bool, hash *hasher) (metaOut, *contract.Error) {
-	l, e := f.locateReadable(p)
+func (f *server) metadataOf(ac *access, p string, withSHA bool, hash *hasher) (metaOut, *contract.Error) {
+	l, e := f.locateReadable(ac, p)
 	if e != nil {
 		return metaOut{}, e
 	}

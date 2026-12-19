@@ -29,8 +29,8 @@ func readRefusal(target string) *contract.Error {
 }
 
 // locateReadable is locate for a tool that reads: it refuses a path with a .git component.
-func (f *server) locateReadable(p string) (loc, *contract.Error) {
-	l, e := f.locate(p)
+func (f *server) locateReadable(ac *access, p string) (loc, *contract.Error) {
+	l, e := f.locate(ac, p)
 	switch {
 	case e != nil:
 		return loc{}, e

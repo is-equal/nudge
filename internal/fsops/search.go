@@ -164,7 +164,7 @@ func (f *server) search(ctx context.Context, c *contract.Call, in searchIn) cont
 	if e != nil {
 		return contract.Fail("Invalid cursor", e)
 	}
-	start, e := f.locateReadable(in.Path)
+	start, e := f.locateReadable(reading(c), in.Path)
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}

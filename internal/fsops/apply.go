@@ -28,7 +28,8 @@ type applyData struct {
 }
 
 func (f *server) applyChanges(ctx context.Context, c *contract.Call, in applyIn) contract.Result {
-	plan, e := f.plan(in.Changes)
+	ac := writing(c)
+	plan, e := f.plan(ac, in.Changes)
 	if e != nil {
 		return contract.Fail("Invalid changes", e)
 	}
@@ -42,14 +43,14 @@ func (f *server) applyChanges(ctx context.Context, c *contract.Call, in applyIn)
 			return contract.Fail("Nothing changed: the files differ from the preview", e)
 		}
 	}
-	a := &application{f: f, plan: plan, mode: modeOf(in.Mode), failed: f.checkExpected(plan), operationID: c.OperationID}
+	a := &application{f: f, ac: ac, plan: plan, mode: modeOf(in.Mode), failed: f.checkExpected(plan), operationID: c.OperationID}
 	a.data = applyData{Semantics: a.mode, Reversible: true, Results: make([]applyResult, len(plan))}
 	for i, p := range plan {
 		a.data.Results[i] = applyResult{Index: i, Op: p.c.Op, Path: f.display(p.at), Change: "skipped"}
 	}
 	res := a.run(ctx)
 	if a.data.BackupID != "" && !a.data.RolledBack {
-		f.seal(a.data.BackupID)
+		f.seal(ac, a.data.BackupID)
 	}
 	res.Data = a.data
 	// If the full result is over the response limit, the agent still needs to know that the
@@ -82,6 +83,7 @@ func (f *server) checkToken(plan []planned, want string) *contract.Error {
 
 type application struct {
 	f           *server
+	ac          *access
 	plan        []planned
 	mode        contract.Semantics
 	failed      map[int]*contract.Error
@@ -192,7 +194,7 @@ func (a *application) rollback(m manifest, failedAt int) contract.Result {
 	var restoreErr *contract.Error
 	if err != nil {
 		restoreErr = contract.Errorf(contract.InternalError, "the backup directory cannot be opened: %v", err)
-	} else if items, e := a.f.validate(root, m, nil, false); e != nil {
+	} else if items, e := a.f.validate(a.ac, root, m, nil, false); e != nil {
 		restoreErr = e
 	} else {
 		if _, _, errs := a.f.restoreEntries(items); len(errs) > 0 {

@@ -38,11 +38,11 @@ func (f *server) addDiffTool() {
 }
 
 func (f *server) diff(ctx context.Context, c *contract.Call, in diffIn) contract.Result {
-	left, e := f.locateReadable(in.Left)
+	left, e := f.locateReadable(reading(c), in.Left)
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}
-	right, e := f.locateReadable(in.Right)
+	right, e := f.locateReadable(reading(c), in.Right)
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}

@@ -18,15 +18,20 @@ type loc struct {
 	root *os.Root
 	dir  string
 	rel  string
+	// approved is true for a path outside the project that can hold credentials or agent
+	// settings, when the person allowed this very path; a child or a parent is not approved.
+	approved bool
 }
 
-func (f *server) locate(p string) (loc, *contract.Error) {
+// locate resolves a tool argument for the call ac. A path outside every root goes to outside,
+// which asks the person; at, when given, is the folder that a backup recorded for the path.
+func (f *server) locate(ac *access, p string, at ...string) (loc, *contract.Error) {
 	dir, rel, err := f.s.Roots.Resolve(p)
 	if err != nil {
-		// Only a path outside every root gets the hint: a secret file or .git is refused with the
+		// Only a path outside every root gets there: a secret file or .git is refused with the
 		// same code elsewhere, and other tools must not be pointed at them.
 		if err.Code == contract.PathNotAllowed {
-			err.Message += outsideHint
+			return f.outside(ac, p, strings.Join(at, ""), err)
 		}
 		return loc{}, err
 	}
@@ -51,8 +56,8 @@ func (f *server) display(l loc) string {
 func (l loc) key() string        { return l.dir + "\x00" + l.rel }
 func (l loc) fsPath() string     { return filepath.ToSlash(l.rel) }
 func (l loc) isRoot() bool       { return l.rel == "." }
-func (l loc) child(n string) loc { return loc{l.root, l.dir, filepath.Join(l.rel, n)} }
-func (l loc) parent() loc        { return loc{l.root, l.dir, filepath.Dir(l.rel)} }
+func (l loc) child(n string) loc { return loc{root: l.root, dir: l.dir, rel: filepath.Join(l.rel, n)} }
+func (l loc) parent() loc        { return loc{root: l.root, dir: l.dir, rel: filepath.Dir(l.rel)} }
 func (l loc) base() string       { return filepath.Base(l.rel) }
 
 // within reports whether l is other or lies below it.

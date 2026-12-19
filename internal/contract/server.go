@@ -175,6 +175,47 @@ type Tool struct {
 type Call struct {
 	OperationID string
 	Session     *mcp.ServerSession
+	// answers are the client's answers to the questions that an earlier round of this call asked.
+	answers mcp.InputResponseMap
+	// asks are the questions for the person that the handler needs answered before it can go on.
+	asks mcp.InputRequestMap
+}
+
+// CanAsk reports whether the client can put a form question to the person (elicitation).
+func (c *Call) CanAsk() bool {
+	if c.Session == nil {
+		return false
+	}
+	p := c.Session.InitializeParams()
+	if p == nil || p.Capabilities == nil || p.Capabilities.Elicitation == nil {
+		return false
+	}
+	e := p.Capabilities.Elicitation
+	return e.Form != nil || e.URL == nil
+}
+
+// Answer returns the person's answer to the question with the id key, when an earlier round of
+// this call asked it.
+func (c *Call) Answer(key string) (*mcp.ElicitResult, bool) {
+	r, ok := c.answers[key]
+	if !ok {
+		return nil, false
+	}
+	res, ok := r.(*mcp.ElicitResult)
+	if !ok || res == nil {
+		// An answer of another kind, or one the client could not send, is no consent.
+		return &mcp.ElicitResult{Action: "cancel"}, true
+	}
+	return res, true
+}
+
+// Ask puts a question to the person. The handler then fails the call as it would without consent;
+// the server drops that result, asks the question, and runs the call again with the answer.
+func (c *Call) Ask(key string, p *mcp.ElicitParams) {
+	if c.asks == nil {
+		c.asks = mcp.InputRequestMap{}
+	}
+	c.asks[key] = p
 }
 
 // Add registers a tool, unless the profile excludes it. schema comes from Schema[In](...).
@@ -202,7 +243,10 @@ func Add[In any](s *Server, t Tool, schema any, h func(context.Context, *Call, I
 		if ask := s.askRoots(req); ask != nil {
 			return ask, nil, nil
 		}
-		resp := s.run(ctx, t, req, func(ctx context.Context, call *Call) Result { return h(ctx, call, in) })
+		resp, call := s.run(ctx, t, req, func(ctx context.Context, call *Call) Result { return h(ctx, call, in) })
+		if len(call.asks) > 0 {
+			return &mcp.CallToolResult{InputRequests: call.asks}, nil, nil
+		}
 		return toolResult(resp), resp, nil
 	})
 }
@@ -251,9 +295,12 @@ func (s *Server) finish(t Tool, call *Call, res Result, start time.Time) Respons
 	return resp
 }
 
-func (s *Server) run(ctx context.Context, t Tool, req *mcp.CallToolRequest, h func(context.Context, *Call) Result) (resp Response) {
+func (s *Server) run(ctx context.Context, t Tool, req *mcp.CallToolRequest, h func(context.Context, *Call) Result) (resp Response, call *Call) {
 	start := time.Now()
-	call := newCall(t, req.Session)
+	call = newCall(t, req.Session)
+	if req.Params != nil {
+		call.answers = req.Params.InputResponses
+	}
 	timeout := s.Cfg.Timeout
 	if t.Timeout > timeout {
 		timeout = t.Timeout
@@ -266,16 +313,20 @@ func (s *Server) run(ctx context.Context, t Tool, req *mcp.CallToolRequest, h fu
 		if p := recover(); p != nil {
 			s.log.Error("panic", "tool", t.Name, "operation_id", call.OperationID, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
 			res = Fail("Internal error", Errorf(InternalError, "the server failed; the details are in its log"))
+			call.asks = nil
 		}
 		resp = s.finish(t, call, res, start)
 	}()
 	if e := s.bind(req); e != nil {
 		res = Fail("No project folder", e)
-		return resp
+		return resp, call
 	}
 	res = h(ctx, call)
 	res = mapContextErrors(ctx, res)
-	return resp
+	if ctx.Err() != nil {
+		call.asks = nil
+	}
+	return resp, call
 }
 
 // mapContextErrors reports a timeout or a cancellation with its own code, even when the handler

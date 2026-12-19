@@ -65,15 +65,16 @@ func (f *server) restoreBackup(ctx context.Context, c *contract.Call, in restore
 	if e := f.batchLimit(len(in.Paths), "paths"); e != nil {
 		return contract.Fail("Too many paths", e)
 	}
+	ac := writing(c)
 	var only []loc
 	for _, p := range in.Paths {
-		l, e := f.locate(p)
+		l, e := f.locate(ac, p)
 		if e != nil {
 			return contract.Fail("Invalid path", e)
 		}
 		only = append(only, l)
 	}
-	release, e := f.lockWrite(ctx, f.restoreLocs(in.BackupID, only))
+	release, e := f.lockWrite(ctx, f.restoreLocs(ac, in.BackupID, only))
 	if e != nil {
 		return contract.Fail("Restore failed: the project is busy", e)
 	}
@@ -86,7 +87,7 @@ func (f *server) restoreBackup(ctx context.Context, c *contract.Call, in restore
 	if e != nil {
 		return contract.Fail("Restore failed", e)
 	}
-	items, e := f.validate(root, m, only, true)
+	items, e := f.validate(ac, root, m, only, true)
 	if e != nil {
 		return contract.Fail("Restore refused", e)
 	}
@@ -149,7 +150,7 @@ func (f *server) listBackups(ctx context.Context, c *contract.Call, in listBacku
 
 // restoreLocs are the paths that a restore may change: the given ones, or every entry of the
 // backup. The manifest is read before the lock only to find them; it is read again under it.
-func (f *server) restoreLocs(id string, only []loc) []loc {
+func (f *server) restoreLocs(ac *access, id string, only []loc) []loc {
 	if len(only) > 0 {
 		return only
 	}
@@ -163,7 +164,7 @@ func (f *server) restoreLocs(id string, only []loc) []loc {
 	}
 	var locs []loc
 	for _, en := range m.Entries {
-		if l, e := f.locate(filepath.Join(en.Root, en.Rel)); e == nil {
+		if l, e := f.locate(ac, filepath.Join(en.Root, en.Rel), en.Root); e == nil {
 			locs = append(locs, l)
 		}
 	}

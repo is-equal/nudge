@@ -91,7 +91,7 @@ func (f *server) readFiles(ctx context.Context, c *contract.Call, in readIn) con
 			skipped++
 			continue
 		}
-		o, e := f.readOne(it, perFile, room, in.LineNumbers)
+		o, e := f.readOne(reading(c), it, perFile, room, in.LineNumbers)
 		if e != nil {
 			o = fileOut{Path: it.Path, Error: contract.AsItem(e), SizeBytes: o.SizeBytes, SHA256: o.SHA256}
 			errs = append(errs, e.On(it.Path))
@@ -121,8 +121,8 @@ func (o fileOut) cost() int {
 	return len(b)
 }
 
-func (f *server) readOne(it readItem, maxBytes, jsonRoom int, numbered bool) (fileOut, *contract.Error) {
-	l, e := f.locateReadable(it.Path)
+func (f *server) readOne(ac *access, it readItem, maxBytes, jsonRoom int, numbered bool) (fileOut, *contract.Error) {
+	l, e := f.locateReadable(ac, it.Path)
 	if e != nil {
 		return fileOut{}, e
 	}

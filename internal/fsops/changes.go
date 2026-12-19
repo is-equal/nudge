@@ -81,7 +81,7 @@ type previewOp struct {
 }
 
 func (f *server) previewChanges(ctx context.Context, c *contract.Call, in previewIn) contract.Result {
-	plan, e := f.plan(in.Changes)
+	plan, e := f.plan(reading(c), in.Changes)
 	if e != nil {
 		return contract.Fail("Invalid changes", e)
 	}

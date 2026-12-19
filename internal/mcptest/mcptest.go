@@ -56,6 +56,8 @@ type ClientOptions struct {
 	NoRoots bool
 	// Protocol is the protocol version the client asks for; empty means the newest.
 	Protocol string
+	// Elicit, when set, makes the client offer elicitation and answer each question with it.
+	Elicit func(*mcp.ElicitParams) (*mcp.ElicitResult, error)
 }
 
 // ConnectWith is Connect with a client shaped by o.
@@ -73,6 +75,12 @@ func ConnectWith(t *testing.T, s *contract.Server, o ClientOptions) *Client {
 	var opts *mcp.ClientOptions
 	if o.NoRoots {
 		opts = &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}}
+	}
+	if o.Elicit != nil {
+		if opts == nil {
+			opts = &mcp.ClientOptions{}
+		}
+		opts.ElicitationHandler = func(_ context.Context, r *mcp.ElicitRequest) (*mcp.ElicitResult, error) { return o.Elicit(r.Params) }
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: o.Name, Version: "test"}, opts)
 	for _, r := range o.Roots {
