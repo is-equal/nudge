@@ -12,7 +12,8 @@ real barriers are the sandbox and keeping secrets out of the agent's reach.
 
 Each row is tied to a source in "Sources". "Unverified" marks a point that no source confirmed.
 Globs use gitignore syntax: a pattern without `/` matches at any depth. Claude Code accepts a `!`
-pattern after a deny pattern to carve out an exception [C2].
+pattern after a deny pattern to carve out an exception [C2]. Its sandbox reads them otherwise, so
+the deny rules take the forms in [tools.md](tools.md), Claude Code, "Secret files".
 
 ## Project patterns
 

@@ -97,13 +97,39 @@ plugin, each collaborator runs `claude plugin install nudge-filesystem@nudge --s
 The plugin starts its server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
 `mcp__plugin_nudge-filesystem_filesystem__<tool>` and `mcp__plugin_nudge-git_git__<tool>`.
 
-Secret files: `permissions.deny` in `.claude/settings.json`. Claude's `Read` and `Edit` rules use
-the gitignore syntax of `nudge.yaml`, `!` included, so copy each pattern as it is, in the order of
-`nudge.yaml`: one `Read(<pattern>)` and one `Edit(<pattern>)` per pattern, for example
-`"Read(.env)"`, `"Edit(.env)"`, `"Read(!.env.example)"`, `"Edit(!.env.example)"`. Never write a
-second form of the same pattern: `Read(.env)` and `Read(**/.env)` are the same rule, and
-`Read(./.env)` covers less. They cover Claude's file tools and, best effort, shell commands it can
-parse; they do not cover MCP tools.
+Secret files: `permissions.deny` in `.claude/settings.json`, one `Read(<rule>)` and one
+`Edit(<rule>)` per pattern of `nudge.yaml`, in its order. Claude's file tools read the gitignore
+syntax of `nudge.yaml`, but its sandbox, which takes the same rules for the shell, matches a
+pattern without a slash only at the project root and ignores `!`. So write each pattern in the
+form that both read alike, which `nudge doctor` checks:
+
+| `nudge.yaml` | Rule | |
+|---|---|---|
+| `.env`, `*.pem` (no slash) | `**/.env`, `**/*.pem` | any depth |
+| `secrets/` (a folder) | `**/secrets/**` | any depth |
+| `config/*.key`, `a/b/` (a slash inside) | `config/*.key`, `a/b/**` | from the project root; a leading `/` is dropped |
+| `!.env.example` (an exception) | `!**/.env.example` | the same forms, with `!` |
+
+For example `"Read(**/.env)"`, `"Edit(**/.env)"`, `"Read(!**/.env.example)"`,
+`"Edit(!**/.env.example)"`. Never write a second form of the same pattern: `Read(.env)` and
+`Read(**/.env)` are the same rule for the file tools. The rules cover Claude's file tools and,
+best effort, shell commands it can parse; they do not cover MCP tools.
+
+Claude Code's sandbox, only if the person asks for it (`"sandbox": {"enabled": true}`): it applies
+the `Read` rules to every command of the shell, python included, and the `Edit` rules to their
+writes. It ignores the exceptions, so add each one to `sandbox.filesystem.allowRead`, as `./`
+and the rule without `!`, for example `"./**/.env.example"` and
+`"./infra/prod/releases.auto.tfvars"`. Say the costs, seen on 2026-12-19:
+
+- A build or a test that reads a secret file fails, for example an Android build that reads
+  `local.properties`.
+- A command that can reach Docker, such as tests with Testcontainers, needs the Docker socket,
+  and a container that mounts the project reads the secret files past the sandbox. In Docker
+  Sandboxes the tests could not reach their database even with the socket open.
+- The shell cannot write an exception file; filesystem-mcp can.
+
+Where the project runs in a separate environment, such as Docker Sandboxes, that environment is
+the barrier: keep the real secret files out of it rather than turning the sandbox on.
 
 Merging `permissions.deny`, for every step that writes it: keep the entries that are there, the
 person's own included, and add only the rules that are missing, each once. On a later setup run,

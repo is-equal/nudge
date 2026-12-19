@@ -3,6 +3,7 @@ package doctor
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -14,20 +15,28 @@ const claudeSettings = ".claude/settings.json"
 
 // checkClaudeDeny checks the permissions.deny list of Claude Code's project settings: each rule
 // once, in one form, and a Read and an Edit rule for each secret-file pattern of nudge.yaml, as
-// the setup skill writes them.
+// the setup skill writes them. With the sandbox on it also checks the forms that the sandbox
+// reads alike for the shell, and the allowRead entry of each exception.
 func (c *checker) checkClaudeDeny() {
-	var deny []string
+	var deny, allowRead []string
+	sandbox := false
 	if p := c.path(claudeSettings); isFile(p) {
 		var s struct {
 			Permissions struct {
 				Deny []string `json:"deny"`
 			} `json:"permissions"`
+			Sandbox struct {
+				Enabled    bool `json:"enabled"`
+				Filesystem struct {
+					AllowRead []string `json:"allowRead"`
+				} `json:"filesystem"`
+			} `json:"sandbox"`
 		}
 		if err := json.Unmarshal([]byte(c.read(p)), &s); err != nil {
 			c.error("%s: %v", claudeSettings, err)
 			return
 		}
-		deny = s.Permissions.Deny
+		deny, sandbox, allowRead = s.Permissions.Deny, s.Sandbox.Enabled, s.Sandbox.Filesystem.AllowRead
 	}
 	patterns, ok := c.secretPatterns()
 	if !ok || (len(deny) == 0 && len(patterns) == 0) {
@@ -48,11 +57,15 @@ func (c *checker) checkClaudeDeny() {
 		problems = true
 		c.warn("%s: permissions.deny repeats %s; keep each rule once", claudeSettings, strings.Join(repeated, ", "))
 	}
-	var missing, wider []string
+	var missing, wider, narrow, reopen []string
 	for _, p := range patterns {
 		for _, tool := range []string{"Read", "Edit"} {
 			rule := tool + "(" + p + ")"
-			if _, ok := seen[sameRule(rule)]; ok {
+			if written, ok := seen[sameRule(rule)]; ok {
+				// The sandbox ignores an exception, so only the form of a deny pattern matters to it.
+				if want := tool + "(" + ClaudeRule(p) + ")"; sandbox && !strings.HasPrefix(p, "!") && written != want {
+					narrow = append(narrow, fmt.Sprintf("%s as %s", written, want))
+				}
 				continue
 			}
 			if w, ok := widerRule(seen, tool, p); ok {
@@ -61,7 +74,10 @@ func (c *checker) checkClaudeDeny() {
 				}
 				continue
 			}
-			missing = append(missing, rule)
+			missing = append(missing, tool+"("+ClaudeRule(p)+")")
+		}
+		if allow, ok := SandboxAllowRead(p); ok && sandbox && !slices.Contains(allowRead, allow) {
+			reopen = append(reopen, allow)
 		}
 	}
 	if len(missing) > 0 {
@@ -72,9 +88,49 @@ func (c *checker) checkClaudeDeny() {
 		problems = true
 		c.warn("%s: permissions.deny opens more files than %s: %s; write the exception as %s has it", claudeSettings, secretfiles.ConfigFile, strings.Join(wider, ", "), secretfiles.ConfigFile)
 	}
+	if len(narrow) > 0 {
+		problems = true
+		c.warn("%s: the sandbox blocks less for the shell than %s says; write %s", claudeSettings, secretfiles.ConfigFile, strings.Join(narrow, ", "))
+	}
+	if len(reopen) > 0 {
+		problems = true
+		c.warn("%s: the sandbox ignores the exceptions of permissions.deny; add %s to sandbox.filesystem.allowRead", claudeSettings, strings.Join(reopen, ", "))
+	}
 	if !problems {
 		c.ok("%s: permissions.deny has each rule once and covers the secret files", claudeSettings)
 	}
+}
+
+// ClaudeRule is the path of the Read and Edit rules for a secret_files pattern, in the form that
+// Claude Code's file tools and its sandbox read alike (measured on 2026-12-19, macOS and Linux).
+// The sandbox matches a pattern without a slash only at the root, so such a pattern gets **/; a
+// folder gets /** too; a pattern with a slash inside stays anchored at the project root. An
+// exception keeps its !, which the file tools read and the sandbox ignores (SandboxAllowRead).
+func ClaudeRule(pattern string) string {
+	neg := strings.HasPrefix(pattern, "!")
+	p := strings.TrimPrefix(strings.TrimPrefix(pattern, "!"), "/")
+	dir := strings.HasSuffix(p, "/")
+	body := strings.TrimSuffix(p, "/")
+	if !strings.Contains(body, "/") && !strings.HasPrefix(body, "**") {
+		body = "**/" + body
+	}
+	if dir {
+		body += "/**"
+	}
+	if neg {
+		body = "!" + body
+	}
+	return body
+}
+
+// SandboxAllowRead is the sandbox.filesystem.allowRead entry that opens an exception again for
+// the shell, because the sandbox ignores the ! of a deny rule; ok is false for a pattern that is
+// no exception.
+func SandboxAllowRead(pattern string) (string, bool) {
+	if !strings.HasPrefix(pattern, "!") {
+		return "", false
+	}
+	return "./" + ClaudeRule(strings.TrimPrefix(pattern, "!")), true
 }
 
 // secretPatterns returns the secret_files patterns of the project's nudge.yaml; ok is false when
