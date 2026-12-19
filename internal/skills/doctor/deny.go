@@ -48,18 +48,29 @@ func (c *checker) checkClaudeDeny() {
 		problems = true
 		c.warn("%s: permissions.deny repeats %s; keep each rule once", claudeSettings, strings.Join(repeated, ", "))
 	}
-	var missing []string
+	var missing, wider []string
 	for _, p := range patterns {
 		for _, tool := range []string{"Read", "Edit"} {
 			rule := tool + "(" + p + ")"
-			if _, ok := seen[sameRule(rule)]; !ok {
-				missing = append(missing, rule)
+			if _, ok := seen[sameRule(rule)]; ok {
+				continue
 			}
+			if w, ok := widerRule(seen, tool, p); ok {
+				if strings.HasPrefix(p, "!") {
+					wider = append(wider, fmt.Sprintf("%s for %s", w, p))
+				}
+				continue
+			}
+			missing = append(missing, rule)
 		}
 	}
 	if len(missing) > 0 {
 		problems = true
 		c.warn("%s: permissions.deny lacks %s for the secret files of %s; run the setup skill", claudeSettings, strings.Join(missing, ", "), secretfiles.ConfigFile)
+	}
+	if len(wider) > 0 {
+		problems = true
+		c.warn("%s: permissions.deny opens more files than %s: %s; write the exception as %s has it", claudeSettings, secretfiles.ConfigFile, strings.Join(wider, ", "), secretfiles.ConfigFile)
 	}
 	if !problems {
 		c.ok("%s: permissions.deny has each rule once and covers the secret files", claudeSettings)
@@ -87,18 +98,53 @@ func (c *checker) secretPatterns() ([]string, bool) {
 	return cfg.SecretFiles, true
 }
 
-// sameRule gives two forms of one rule the same key: Claude Code matches a bare file name at any
-// depth, so Read(.env) and Read(**/.env) are the same rule.
+// sameRule gives the forms of one rule the same key. Claude Code matches a bare file name at any
+// depth, so Read(.env) and Read(**/.env) are the same rule, and so are Read(!.env.example) and
+// Read(!**/.env.example). It matches a folder of a deny rule at any depth too, so secrets/,
+// secrets/** and **/secrets/** are one folder.
 func sameRule(rule string) string {
 	open := strings.IndexByte(rule, '(')
 	if open < 0 || !strings.HasSuffix(rule, ")") {
 		return rule
 	}
 	tool, path := rule[:open], rule[open+1:len(rule)-1]
-	if rest, ok := strings.CutPrefix(path, "**/"); ok && !strings.Contains(rest, "/") {
+	neg := strings.HasPrefix(path, "!")
+	path = strings.TrimPrefix(path, "!")
+	if dir, ok := strings.CutSuffix(path, "/**"); ok {
+		path = dir + "/"
+	}
+	if rest, ok := strings.CutPrefix(path, "**/"); ok && !strings.Contains(strings.TrimSuffix(rest, "/"), "/") {
 		path = rest
 	}
+	if neg {
+		path = "!" + path
+	}
 	return tool + "(" + path + ")"
+}
+
+// widerRule finds a rule of tool that names the same file as pattern but at any depth, such as
+// Read(**/key.pem) for config/key.pem: it covers a deny pattern and opens more for an exception.
+func widerRule(seen map[string]string, tool, pattern string) (string, bool) {
+	neg := strings.HasPrefix(pattern, "!")
+	p := strings.TrimPrefix(pattern, "!")
+	for i := strings.IndexByte(p, '/'); i >= 0 && i < len(p)-1; i = nextSlash(p, i) {
+		tail := p[i+1:]
+		key := "**/" + tail
+		if neg {
+			key = "!" + key
+		}
+		if rule, ok := seen[sameRule(tool+"("+key+")")]; ok {
+			return rule, true
+		}
+	}
+	return "", false
+}
+
+func nextSlash(p string, i int) int {
+	if j := strings.IndexByte(p[i+1:], '/'); j >= 0 {
+		return i + 1 + j
+	}
+	return -1
 }
 
 func describeRepeat(first, again string) string {

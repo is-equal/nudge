@@ -40,3 +40,28 @@ func TestTheDoctorChecksTheDenyRulesOfClaudeCode(t *testing.T) {
 			setup: nil, noWarns: true},
 	})
 }
+
+func settingsFor(secrets, deny string) func(t *testing.T, root string) {
+	return func(t *testing.T, root string) {
+		put(t, root, "nudge.yaml", "secret_files:\n"+secrets)
+		put(t, root, ".claude/settings.json", `{"permissions": {"deny": [`+deny+`]}}`)
+	}
+}
+
+func TestTheDoctorTakesEachFormOfARuleThatClaudeCodeReadsAlike(t *testing.T) {
+	runDoctorCases(t, []doctorCase{
+		{name: "an exception written with **/ is the exception of nudge.yaml",
+			setup: settings(`"Read(**/.env)", "Edit(**/.env)", "Read(!**/.env.example)", "Edit(!**/.env.example)"`),
+			want:  []finding{{"ok", []string{"covers the secret files"}}}, noWarns: true},
+		{name: "a folder written with /** or **/ is the folder of nudge.yaml",
+			setup: settingsFor("  - secrets/\n", `"Read(secrets/**)", "Edit(**/secrets/**)"`),
+			want:  []finding{{"ok", []string{"covers the secret files"}}}, noWarns: true},
+		{name: "a deny rule at any depth covers a pattern with a folder",
+			setup: settingsFor("  - .claude/local/accounts.md\n", `"Read(**/accounts.md)", "Edit(**/accounts.md)"`),
+			want:  []finding{{"ok", []string{"covers the secret files"}}}, noWarns: true},
+		{name: "an exception at any depth opens more files than nudge.yaml",
+			setup: settingsFor("  - \"*.p12\"\n  - \"!app/test/localhost.p12\"\n",
+				`"Read(*.p12)", "Edit(*.p12)", "Read(!**/test/localhost.p12)", "Edit(!app/test/localhost.p12)"`),
+			want: []finding{warnWith("permissions.deny opens more files than nudge.yaml: Read(!**/test/localhost.p12) for !app/test/localhost.p12; write the exception as nudge.yaml has it")}},
+	})
+}
