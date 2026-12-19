@@ -126,6 +126,9 @@ func (f *server) readOne(it readItem, maxBytes, jsonRoom int, numbered bool) (fi
 	if e != nil {
 		return fileOut{}, e
 	}
+	if e := f.guardSecret(l); e != nil {
+		return fileOut{}, e
+	}
 	if it.StartLine > 0 && it.EndLine > 0 && it.EndLine < it.StartLine {
 		return fileOut{}, contract.Errorf(contract.InvalidArgument, "end_line is before start_line")
 	}

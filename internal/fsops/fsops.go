@@ -64,6 +64,8 @@ type server struct {
 	// wait can end with the call's context. The lock of the project covers the other processes.
 	writing chan struct{}
 	backups *backupStore
+	// secrets are the secret-file rules of each root, from its nudge.yaml.
+	secrets map[string]*secrets
 }
 
 // Register opens each root and adds the file tools to s.
@@ -101,6 +103,10 @@ func (f *server) open(roots *contract.Roots) error {
 		opened[dir] = r
 	}
 	f.roots = opened
+	f.secrets = map[string]*secrets{}
+	for dir, r := range opened {
+		f.secrets[dir] = loadSecrets(r.FS(), dir, f.opts.GitTimeout)
+	}
 	f.backups = newBackupStore(f.s.Cfg.StateDir, projectKey(roots.Dirs()))
 	return nil
 }

@@ -191,3 +191,30 @@ func TestTheCheckAcceptsTheVersionThatTheReleaseCommitWrote(t *testing.T) {
 		t.Fatalf("the pending release is still the next one: %q", out)
 	}
 }
+
+// A plugin may ask for the server that its own release brings, but not for a later one.
+func TestAPluginMayExpectTheServerOfTheReleaseItsCommitsMake(t *testing.T) {
+	gitRepo(t)
+	commit(t, "feat: add a tool")
+	tag(t, "v0.1.0")
+	commit(t, "feat: protect secret files")
+	manifest(t, "0.1.0")
+	mcp := func(want string) {
+		t.Helper()
+		if err := os.MkdirAll("plugins/nudge-filesystem", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"mcpServers": {"filesystem": {"command": "filesystem-mcp", "args": ["--expect-version", "` + want + `"]}}}`
+		if err := os.WriteFile("plugins/nudge-filesystem/mcp.json", []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mcp("0.2.0")
+	if code, _, errOut := version(t); code != 0 {
+		t.Fatalf("the server of the next release: want a pass, got %d %q", code, errOut)
+	}
+	mcp("0.3.0")
+	if code, _, errOut := version(t); code != 1 || !strings.Contains(errOut, "expects server 0.3.0, above the version 0.2.0") {
+		t.Fatalf("a later server: want exit 1, got %d %q", code, errOut)
+	}
+}

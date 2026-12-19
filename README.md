@@ -137,6 +137,19 @@ licence policy, the project records its own value. The setup skill can ask these
 plain context and detect the tools the project already has
 (`skills/setup/references/security-values.md`).
 
+The setup skill also offers to protect secret files. It writes the chosen patterns to the
+project's `nudge.yaml` (`secret_files`), and to each tool's own deny setting, which covers the
+tool's own file tools. filesystem-mcp never reads, searches, compares or changes those files, and
+git-mcp leaves them out of every patch, blame text and conflict block. Both add the `nudge.yaml` of
+the main branch, so going back to a commit from before the file keeps the protection:
+
+```yaml
+secret_files:
+  - .env
+  - .env.*
+  - "!.env.example"
+```
+
 ## Kit blocks
 
 The instruction file (`AGENTS.md`, or `CLAUDE.md` in the Claude-only layout) has a few blocks

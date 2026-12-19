@@ -28,9 +28,10 @@ func (r *repo) changes(ctx context.Context, diffCmd []string, paths []string) ([
 }
 
 // patch returns the unified diff cut at maxBytes on a line end.
-func (r *repo) patch(ctx context.Context, diffCmd []string, paths []string, contextLines, maxBytes int) (string, bool, *contract.Error) {
+// patch returns the unified diff, without the secret files, which excludes names.
+func (r *repo) patch(ctx context.Context, diffCmd []string, paths, excludes []string, contextLines, maxBytes int) (string, bool, *contract.Error) {
 	args := append([]string{diffCmd[0], "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", fmt.Sprintf("-U%d", contextLines)}, diffCmd[1:]...)
-	out, err := r.run(ctx, spec{args: args, paths: paths, readOnly: true, cutOK: true})
+	out, err := r.run(ctx, spec{args: args, paths: paths, excludes: excludes, readOnly: true, cutOK: true})
 	if err != nil {
 		return "", false, err
 	}
@@ -124,19 +125,34 @@ func (s *service) getDiff(ctx context.Context, _ *contract.Call, r *repo, in dif
 	if e != nil {
 		return contract.Fail("Could not read the diff", e)
 	}
+	secret := r.markSecrets(ctx, changes)
 	data := map[string]any{"scope": in.Scope, "totals": sumChanges(changes)}
 	if in.Detail != "stat" {
 		listed, truncated := limitList(changes, maxListedFiles)
 		data["files"], data["files_truncated"] = orEmpty(listed), truncated
 	}
 	if in.Detail == "patch" {
-		text, cut, err := r.patch(ctx, cmd, paths, contextLinesOrDefault(in.ContextLines), s.patchBudget(in.MaxBytes, 32768, 1))
+		text, cut, err := r.patch(ctx, cmd, paths, secret, contextLinesOrDefault(in.ContextLines), s.patchBudget(in.MaxBytes, 32768, 1))
 		if err != nil {
 			return contract.Fail("Could not read the diff", err)
 		}
 		data["patch"], data["patch_truncated"] = text, cut
 	}
-	return contract.OK(fmt.Sprintf("%d file(s) changed", len(changes)), data)
+	res := contract.OK(fmt.Sprintf("%d file(s) changed", len(changes)), data)
+	if in.Detail == "patch" && len(secret) > 0 {
+		res.Warnings = append(res.Warnings, secretsLeftOut(protectedCount(changes)))
+	}
+	return res
+}
+
+func protectedCount(changes []fileChange) int {
+	n := 0
+	for _, c := range changes {
+		if c.Protected {
+			n++
+		}
+	}
+	return n
 }
 
 func contextLinesOrDefault(n int) int {
@@ -166,6 +182,7 @@ type commitDetail struct {
 	Files           []fileChange `json:"files,omitempty"`
 	Patch           string       `json:"patch,omitempty"`
 	PatchTruncated  bool         `json:"patch_truncated,omitempty"`
+	Note            string       `json:"note,omitempty"`
 }
 
 type showItem struct {
@@ -254,9 +271,13 @@ func (r *repo) showOne(ctx context.Context, rev, detail string, budget int) (*co
 	if err != nil {
 		return nil, err
 	}
+	secret := r.markSecrets(ctx, files)
 	d.Files, _ = limitList(files, maxListedFiles)
 	if detail == "patch" {
-		d.Patch, d.PatchTruncated, err = r.patch(ctx, cmd, nil, 3, budget)
+		d.Patch, d.PatchTruncated, err = r.patch(ctx, cmd, nil, secret, 3, budget)
+		if len(secret) > 0 {
+			d.Note = secretsLeftOut(protectedCount(files))
+		}
 	}
 	return d, err
 }

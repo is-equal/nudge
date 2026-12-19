@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -84,8 +85,8 @@ var marketplaces = []string{".claude-plugin/marketplace.json", ".agents/plugins/
 //   - both marketplaces list every plugin;
 //   - each MCP file of an MCP plugin starts only its server, by name from PATH, with
 //     --expect-version and the lowest server version that the plugin needs, the same in its three
-//     files and not above the plugin's version; the Claude Code file also passes the project
-//     folder as --root.
+//     files (the version check keeps it at most the version that the commits release); the
+//     Claude Code file also passes the project folder as --root.
 func CheckManifests(root string) []string {
 	var problems []string
 	var names []string
@@ -145,7 +146,7 @@ func CheckManifests(root string) []string {
 		}
 	}
 	for _, folder := range []string{"plugins/nudge-filesystem", "plugins/nudge-git"} {
-		server, version := servers[folder], versions[folder]
+		server := servers[folder]
 		expected := map[string]string{}
 		for _, name := range mcpFiles {
 			p, want := mcpProblems(root, folder, name, server)
@@ -158,8 +159,6 @@ func CheckManifests(root string) []string {
 		for path, want := range expected {
 			if _, ok := parseVersion(want); !ok {
 				problems = append(problems, fmt.Sprintf("%s must pass --expect-version MAJOR.MINOR.PATCH, got %q", path, want))
-			} else if contract.Older(version, want) {
-				problems = append(problems, fmt.Sprintf("%s expects server %s, above the plugin's version %s", path, want, version))
 			}
 		}
 	}
@@ -196,6 +195,23 @@ func mcpProblems(root, folder, name, server string) ([]string, string) {
 		}
 	}
 	return problems, want
+}
+
+// expectedServers maps each MCP file of the plugins that exists to the server version it expects.
+// The manifests check reports the files that are missing or malformed.
+func expectedServers(root string) map[string]string {
+	out := map[string]string{}
+	for folder, server := range servers {
+		for _, name := range mcpFiles {
+			if _, err := os.Stat(filepath.Join(root, folder, name)); err != nil {
+				continue
+			}
+			if _, want := mcpProblems(root, folder, name, server); want != "" {
+				out[filepath.ToSlash(filepath.Join(folder, name))] = want
+			}
+		}
+	}
+	return out
 }
 
 // valueOf returns the value that follows flagName in args, or "".
@@ -409,7 +425,16 @@ manifest; the release workflow commits it.
 			fmt.Fprintf(stderr, "plugin.json has version %s, but the last release is %s; leave the version as the last tag, because the release workflow raises it\n", have, tag)
 			return 1
 		}
-		return 0
+		// A plugin may expect the server of the release that its commits make, never a later one.
+		ceiling := cmp.Or(wanted, have)
+		code := 0
+		for path, want := range expectedServers(".") {
+			if _, ok := parseVersion(want); ok && contract.Older(ceiling, want) {
+				fmt.Fprintf(stderr, "%s expects server %s, above the version %s that the commits release\n", path, want, ceiling)
+				code = 1
+			}
+		}
+		return code
 	}
 	if wanted == "" {
 		return 0

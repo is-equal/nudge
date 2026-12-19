@@ -150,6 +150,9 @@ func (s *service) getBlame(ctx context.Context, _ *contract.Call, r *repo, in bl
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}
+	if in.IncludeText && r.secrets(ctx).Match(path) {
+		return contract.Fail("Secret file", r.secretRefusal(ctx, path))
+	}
 	start := atLeast(in.StartLine, 1)
 	rangeArg := fmt.Sprintf("-L%d,+%d", start, maxBlameLines)
 	if in.EndLine > 0 {

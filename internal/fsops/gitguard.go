@@ -82,7 +82,7 @@ func (f *server) guardLoc(l loc, git bool) *contract.Error {
 	if hasGitComponent(l.rel) || f.insideGitDir(l) {
 		return gitRefusal(f.display(l))
 	}
-	return nil
+	return f.guardSecret(l)
 }
 
 // guardSymlinks refuses a path with a symlink among its parent directories. The last component
@@ -159,6 +159,9 @@ func (r *runner) guardTree(p planned) *contract.Error {
 	}
 	if r.holdsGit(p.at) {
 		return gitRefusal(r.f.display(p.at))
+	}
+	if r.holdsSecret(p.at) {
+		return contract.Errorf(contract.PathNotAllowed, "the folder holds a secret file of the project (secret_files in %s), so it is not moved, copied or deleted", ConfigFile).On(r.f.display(p.at))
 	}
 	return nil
 }

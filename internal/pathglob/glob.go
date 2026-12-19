@@ -1,4 +1,5 @@
-package fsops
+// Package pathglob matches slash-separated paths from a root with globs in gitignore style.
+package pathglob
 
 import (
 	"errors"
@@ -6,10 +7,10 @@ import (
 	"strings"
 )
 
-// pathGlob matches paths from the root with "/" separators. A segment is a path.Match pattern, "**"
+// Glob matches paths from the root with "/" separators. A segment is a path.Match pattern, "**"
 // stands for any number of folders (none too), and {a,b} stands for either. A pattern without a
 // "/" matches the file name at any depth, as in gitignore, so "*.go" finds every Go file.
-type pathGlob struct {
+type Glob struct {
 	alts []globAlt
 }
 
@@ -22,7 +23,8 @@ const maxGlobAlternatives = 64
 
 var errGlobTooBig = errors.New("the glob has too many {a,b} alternatives")
 
-func compileGlob(pattern string) (*pathGlob, error) {
+// Compile compiles a glob; an empty pattern gives a nil Glob, which matches everything.
+func Compile(pattern string) (*Glob, error) {
 	if pattern == "" {
 		return nil, nil
 	}
@@ -30,7 +32,7 @@ func compileGlob(pattern string) (*pathGlob, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &pathGlob{}
+	g := &Glob{}
 	for _, p := range expanded {
 		// A leading / or ./ anchors the glob at the root, so it never matches at any depth.
 		anchored := strings.HasPrefix(p, "/") || strings.HasPrefix(p, "./")
@@ -46,9 +48,9 @@ func compileGlob(pattern string) (*pathGlob, error) {
 	return g, nil
 }
 
-// match reports whether rel, a path from the root with "/" separators, matches. A nil glob
+// Match reports whether rel, a path from the root with "/" separators, matches. A nil glob
 // matches everything.
-func (g *pathGlob) match(rel string) bool {
+func (g *Glob) Match(rel string) bool {
 	if g == nil {
 		return true
 	}

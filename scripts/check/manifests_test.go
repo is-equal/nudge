@@ -117,7 +117,7 @@ func TestTheCheckRunsFromTheRepositoryRoot(t *testing.T) {
 	}
 }
 
-func TestAnMCPPluginMayExpectAnOlderServerButNotANewerOne(t *testing.T) {
+func TestThePluginsMCPFilesExpectOneValidServerVersion(t *testing.T) {
 	dir := kitCopy(t)
 	for _, f := range mcpFiles {
 		edit(t, dir, filepath.Join("plugins/nudge-git", f), `"--expect-version",`, `"--expect-version", "0.0.1", "--old",`)
@@ -127,5 +127,4 @@ func TestAnMCPPluginMayExpectAnOlderServerButNotANewerOne(t *testing.T) {
 	}
 	edit(t, dir, "plugins/nudge-git/mcp.json", `"0.0.1"`, `"99.0.0"`)
 	wantProblem(t, dir, "the --expect-version of plugins/nudge-git differs")
-	wantProblem(t, dir, "expects server 99.0.0, above the plugin's version")
 }

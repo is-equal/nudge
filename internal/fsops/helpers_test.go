@@ -29,6 +29,10 @@ type env struct {
 type setup struct {
 	cfg  func(*contract.Config)
 	opts fsops.Options
+	// nudge is the content of the root's nudge.yaml, written before the server opens the root.
+	nudge string
+	// before prepares the root before the server opens it.
+	before func(root string)
 }
 
 func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
@@ -46,6 +50,14 @@ func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
 	st := &setup{}
 	for _, tw := range tweaks {
 		tw(st)
+	}
+	if st.before != nil {
+		st.before(e.root)
+	}
+	if st.nudge != "" {
+		if err := os.WriteFile(filepath.Join(e.root, fsops.ConfigFile), []byte(st.nudge), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cfg := mcptest.Config("filesystem-mcp", e.root)
 	cfg.StateDir = e.state
@@ -68,6 +80,8 @@ func newEnv(t *testing.T, tweaks ...func(*setup)) *env {
 func withConfig(f func(*contract.Config)) func(*setup) { return func(s *setup) { s.cfg = f } }
 func withOptions(o fsops.Options) func(*setup)         { return func(s *setup) { s.opts = o } }
 func allowDestructive(c *contract.Config)              { c.AllowDestructive = true }
+func withNudge(yaml string) func(*setup)               { return func(s *setup) { s.nudge = yaml } }
+func beforeOpen(f func(root string)) func(*setup)      { return func(s *setup) { s.before = f } }
 
 func (e *env) put(rel, content string) string {
 	e.t.Helper()

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/is-equal/nudge/internal/contract"
+	"github.com/is-equal/nudge/internal/pathglob"
 )
 
 type searchIn struct {
@@ -135,7 +136,7 @@ type searcher struct {
 	mode     string // output mode, "files" for a name search
 	m        matcher
 	name     func(string) bool
-	glob     *pathGlob
+	glob     *pathglob.Glob
 	ignores  *ignores
 	exts     []string
 	excludes []string
@@ -153,6 +154,8 @@ type searcher struct {
 	tooBig   *contract.Error
 	more     bool
 	bad      unreadable
+	secret   int // secret files that a content search left out
+	secretAt func(loc) bool
 	room     int
 }
 
@@ -213,6 +216,9 @@ func (f *server) search(ctx context.Context, c *contract.Call, in searchIn) cont
 	res := contract.OK(summary, data)
 	res.Warnings = s.bad.warning()
 	res.Warnings = append(res.Warnings, s.ignores.warning()...)
+	if s.secret > 0 {
+		res.Warnings = append(res.Warnings, secretsLeftOut(s.secret, "searched"))
+	}
 	if ignoreWarn != "" {
 		res.Warnings = append(res.Warnings, ignoreWarn)
 	}
@@ -238,7 +244,7 @@ func (s *searcher) caseSensitive() bool { return s.in.CaseSensitive == nil || *s
 
 func (s *searcher) compile() *contract.Error {
 	in := s.in
-	if g, err := compileGlob(in.Glob); err != nil {
+	if g, err := pathglob.Compile(in.Glob); err != nil {
 		return contract.Errorf(contract.InvalidArgument, "glob is not valid: %v", err)
 	} else {
 		s.glob = g
@@ -289,6 +295,7 @@ func (s *searcher) compileName() *contract.Error {
 // that need no read: excluded folders, git's ignore rules, extensions and the glob.
 func (s *searcher) walk(ctx context.Context, start loc) []cand {
 	var cands []cand
+	s.secretAt = s.f.walkSecret(start)
 	_ = fs.WalkDir(start.root.FS(), start.fsPath(), func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			s.more = true // stopped by the time limit; the call reports the timeout
@@ -307,10 +314,14 @@ func (s *searcher) walk(ctx context.Context, start loc) []cand {
 		if d.IsDir() && p != start.fsPath() {
 			s.ignores.enter(ctx, start.root, p)
 		}
-		if d.IsDir() || !d.Type().IsRegular() || !s.extensionOK(d.Name()) || !s.glob.match(p) {
+		if d.IsDir() || !d.Type().IsRegular() || !s.extensionOK(d.Name()) || !s.glob.Match(p) {
 			return nil
 		}
 		c := cand{at: loc{root: start.root, dir: start.dir, rel: filepath.FromSlash(p)}}
+		if s.in.Mode != "name" && s.secretAt(c.at) {
+			s.secret++
+			return nil
+		}
 		if s.byTime {
 			info, err := d.Info()
 			if err != nil {

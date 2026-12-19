@@ -63,6 +63,11 @@ plugin, each collaborator runs `claude plugin install nudge-filesystem@nudge --s
 The plugin starts its server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
 `mcp__plugin_nudge-filesystem_filesystem__<tool>` and `mcp__plugin_nudge-git_git__<tool>`.
 
+Secret files: `permissions.deny` in `.claude/settings.json`, a `Read(<pattern>)` and an
+`Edit(<pattern>)` rule for each pattern of `nudge.yaml`, with gitignore syntax, for example
+`"Read(./.env)"`, `"Read(./.env.*)"`, `"Read(**/*.pem)"`. They cover Claude's file tools and, best
+effort, shell commands it can parse; they do not cover MCP tools.
+
 Required MCP servers: `permissions.deny` in `.claude/settings.json`. A bare tool name removes the
 tool from Claude.
 
@@ -126,6 +131,12 @@ enabled = true
 The plugin starts its server in the plugin folder; on the first call the server takes the
 project folder from the session (`docs/mcp/contract.md` of the kit).
 
+Secret files: a permission profile (beta) whose `filesystem` table denies the reads, in the same
+`.codex/config.toml`, for example `[permissions.project.filesystem.":workspace_roots"]` with
+`"**/.env" = "deny"`, and `default_permissions = "project"`. It covers sandboxed tool calls. The
+docs do not say whether a project config may set a profile (unverified): if Codex ignores it,
+say so; filesystem-mcp still applies `nudge.yaml`.
+
 Required MCP servers, in the same file:
 
 ```toml
@@ -146,7 +157,8 @@ Sources:
 
 - MCP servers of a plugin and `plugins.<plugin>.mcp_servers.<server>`:
   https://developers.openai.com/codex/mcp and https://developers.openai.com/codex/plugins/build
-- `sandbox_mode`, `features.shell_tool`, `default_tools_approval_mode`:
+- `sandbox_mode`, `features.shell_tool`, `default_tools_approval_mode`, and the permission
+  profiles (`permissions.<name>.filesystem`, `"deny"` for reads, `default_permissions`):
   https://developers.openai.com/codex/config-reference
 - `marketplaces.<name>.source_type` (`git | local`), `marketplaces.<name>.source`,
   `plugins.<plugin>.enabled`, trusted projects:
@@ -160,9 +172,9 @@ Setup: nothing beyond the shared layout. Antigravity reads `AGENTS.md`, `GEMINI.
 `.agents/rules/` and `.agents/skills/`. It drops a rule without a known `trigger`, and the kit's rule frontmatter has
 one.
 
-Optional secret guard: a `PreToolUse` hook in `.agents/hooks.json` that denies a read of a
-secret file. Read the hooks page first, because a hook that fails lets the call through. In the
-Antigravity App, workspace hooks run only after the person trusts every folder of the project.
+Secret files: no project setting. The deny rules `read_file(<path>)` live only in the user's
+`~/.gemini/antigravity-cli/settings.json` and take no glob, so setup writes none; say so, and
+that filesystem-mcp applies `nudge.yaml`. Each person may add their own rules.
 
 Plugin: no project declaration. Each person installs the plugin once with
 `agy plugin install https://github.com/is-equal/nudge`, because a workspace plugin is a
@@ -207,6 +219,8 @@ Sources:
 - Plugins, workspace and global install: https://antigravity.google/docs/plugins
 - Rules and triggers: https://antigravity.google/docs/rules
 - Hooks (`.agents/hooks.json`): https://antigravity.google/docs/hooks
+- Deny rules `read_file(...)` and `write_file(...)` in the user's settings:
+  https://antigravity.google/docs/permissions
 
 ## Other tools
 

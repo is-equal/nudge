@@ -98,11 +98,21 @@ Skip one only when the person says so.
   1. Start from the list in [references/secret-files.md](references/secret-files.md). Keep the
      entries that fit the project's stack, show the list, and let the person add or remove
      entries.
-  2. For each chosen tool, read the tool's current official docs on blocking file access,
-     because these settings change between versions. Use the setting that the docs recommend.
-  3. Write the project's settings only, never a user or global setting.
-  4. If a tool has no documented way to block a read, say so. A line of text in the instruction
-     file does not protect a file.
+  2. Write the list to `nudge.yaml` at the project root, under `secret_files`, in gitignore
+     syntax (merge into the file; keep its other keys). filesystem-mcp refuses to read, search,
+     compare or change those files, and git-mcp leaves them out of patches, blame text and
+     conflict blocks, in every agent tool, because the tool's own deny rules do not cover MCP
+     tools. Both also read the `nudge.yaml` of the main branch, so say that the file protects a
+     checkout of an older commit only once it is on the main branch. It takes effect when the
+     agent tool restarts.
+  3. Also write each chosen tool's own setting, which covers its own file tools and, where the
+     tool says so, its shell: the setting of each tool is in
+     [references/tools.md](references/tools.md), "Secret files". Read the tool's current docs
+     first, because these settings change between versions. Use settings, never a hook script.
+  4. Write the project's settings only, never a user or global setting.
+  5. If a tool has no project setting, say so, and say what still protects the files:
+     filesystem-mcp, and the tool's sandbox. A line of text in the instruction file does not
+     protect a file.
 - Plugin declaration: declare the nudge plugin in the project's settings, so each collaborator
   is offered the skills when they open the project. Each person still accepts it once (trust
   the folder, install or enable the plugin). The format of each tool is in

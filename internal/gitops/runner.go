@@ -26,6 +26,8 @@ type spec struct {
 	config [][2]string
 	// extraEnv adds environment variables for this command only.
 	extraEnv []string
+	// excludes leaves these paths out, each literal, after paths.
+	excludes []string
 	// filePaths passes paths as plain file names, for a command such as blame that takes a file and
 	// not a pathspec.
 	filePaths bool
@@ -73,7 +75,7 @@ func literalPathspec(p string) string { return ":(literal)" + p }
 // could not run or the call was cancelled.
 func (s *service) try(ctx context.Context, dir string, sp spec) (output, *contract.Error) {
 	args := sp.args
-	if len(sp.paths) > 0 {
+	if len(sp.paths) > 0 || len(sp.excludes) > 0 {
 		// Each path is literal on its own, with :(literal). The global --literal-pathspecs would
 		// put GIT_LITERAL_PATHSPECS=1 in the environment of the hooks, which would then run
 		// differently than in the person's terminal.
@@ -84,6 +86,9 @@ func (s *service) try(ctx context.Context, dir string, sp spec) (output, *contra
 			} else {
 				args = append(args, literalPathspec(p))
 			}
+		}
+		for _, p := range sp.excludes {
+			args = append(args, ":(exclude,literal)"+p)
 		}
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)

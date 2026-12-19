@@ -2,11 +2,13 @@ package gitops
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/is-equal/nudge/internal/contract"
+	"github.com/is-equal/nudge/internal/secretfiles"
 )
 
 // repo is a repository whose top level is known to be inside a root.
@@ -21,6 +23,63 @@ type repo struct {
 	common string
 	// lock is the repository lock that a write call holds, nil in a read-only call.
 	lock *repoLock
+	// secretRules caches the secret files of nudge.yaml at the top level for this call.
+	secretRules *secretfiles.Rules
+}
+
+// secrets are the secret files that the nudge.yaml at the top level lists, with the one of the
+// main branch, so a checkout of an older commit keeps them; the tools never return their content.
+// They are read once per call, so a change takes effect at the next call.
+func (r *repo) secrets(ctx context.Context) *secretfiles.Rules {
+	if r.secretRules != nil {
+		return r.secretRules
+	}
+	var lists []*secretfiles.Rules
+	if root, err := os.OpenRoot(r.top); err == nil {
+		lists = append(lists, secretfiles.Load(root.FS()))
+		root.Close()
+	}
+	for _, ref := range secretfiles.MainRefs {
+		out, err := r.try(ctx, spec{args: []string{"cat-file", "blob", ref + ":" + secretfiles.ConfigFile}, readOnly: true})
+		if err == nil && !out.failed() {
+			lists = append(lists, secretfiles.Parse([]byte(out.stdout)))
+		}
+	}
+	r.secretRules = secretfiles.Combine(lists...)
+	return r.secretRules
+}
+
+// secretRefusal is the answer to a call that would return the content of a secret file.
+func (r *repo) secretRefusal(ctx context.Context, path string) *contract.Error {
+	if err := r.secrets(ctx).Err(); err != nil {
+		return contract.Errorf(contract.PathNotAllowed, "%s cannot be used (%v), so every file counts as secret; fix it", secretfiles.ConfigFile, err).On(path)
+	}
+	return contract.Errorf(contract.PathNotAllowed, "the file is a secret file of the project (secret_files in %s), so its content is not returned", secretfiles.ConfigFile).On(path)
+}
+
+// markSecrets marks each change whose path, or old path, is a secret file, and returns those paths
+// for a patch to leave out.
+func (r *repo) markSecrets(ctx context.Context, changes []fileChange) []string {
+	rules := r.secrets(ctx)
+	if rules.None() {
+		return nil
+	}
+	var out []string
+	for i := range changes {
+		c := &changes[i]
+		if rules.Match(c.Path) || (c.OldPath != "" && rules.Match(c.OldPath)) {
+			c.Protected = true
+			out = append(out, c.Path)
+			if c.OldPath != "" {
+				out = append(out, c.OldPath)
+			}
+		}
+	}
+	return out
+}
+
+func secretsLeftOut(n int) string {
+	return fmt.Sprintf("%d secret file(s) of %s were left out of the patch", n, secretfiles.ConfigFile)
 }
 
 // openRepo resolves the repo argument. The directory must be inside a root even after symlinks,

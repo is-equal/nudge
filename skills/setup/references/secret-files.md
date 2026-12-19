@@ -4,9 +4,11 @@ The setup skill offers this list to block AI agents from reading or editing secr
 project. The list is a starting point: the person removes what does not fit and adds the files of
 their own stack.
 
-Blocking is defense in depth, not full protection. Claude Code applies `Read` and `Edit` deny
-rules to its own file tools and, best effort, to shell commands it can parse, such as `cat` [C2].
-The real barriers are the sandbox and keeping secrets out of the agent's reach.
+Setup writes the chosen list to the project's `nudge.yaml` (`secret_files`), which filesystem-mcp
+applies to its tools in every agent tool, and to each tool's own setting. Blocking is defense in
+depth, not full protection. Claude Code applies `Read` and `Edit` deny rules to its own file tools
+and, best effort, to shell commands it can parse, such as `cat` [C2], but not to MCP tools. The
+real barriers are the sandbox and keeping secrets out of the agent's reach.
 
 Each row is tied to a source in "Sources". "Unverified" marks a point that no source confirmed.
 Globs use gitignore syntax: a pattern without `/` matches at any depth. Claude Code accepts a `!`

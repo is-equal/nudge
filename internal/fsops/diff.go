@@ -46,6 +46,11 @@ func (f *server) diff(ctx context.Context, c *contract.Call, in diffIn) contract
 	if e != nil {
 		return contract.Fail("Invalid path", e)
 	}
+	for _, l := range []loc{left, right} {
+		if e := f.guardSecret(l); e != nil {
+			return contract.Fail("Secret file", e)
+		}
+	}
 	ls, e := f.statDiff(left, in.Left)
 	if e != nil {
 		return contract.Fail("Cannot compare", e)
@@ -90,6 +95,8 @@ type differ struct {
 	detail    string
 	budget    int
 	truncated bool
+	// secret counts the secret files that a directory comparison left out.
+	secret int
 }
 
 // text reads a file for a diff. A binary or oversize file gives ok false and its hash.
@@ -152,6 +159,7 @@ func (d *differ) fit(diff []byte) (string, bool) {
 // could not be read, so the caller does not mistake them for missing files.
 func (d *differ) tree(root loc) (files map[string]loc, bad []string, e *contract.Error) {
 	files = map[string]loc{}
+	secretAt := d.f.walkSecret(root)
 	base := filepath.FromSlash(root.fsPath())
 	err := fs.WalkDir(root.root.FS(), root.fsPath(), func(p string, e fs.DirEntry, err error) error {
 		rel, _ := filepath.Rel(base, filepath.FromSlash(p))
@@ -163,6 +171,10 @@ func (d *differ) tree(root loc) (files map[string]loc, bad []string, e *contract
 			return skipEntry(e)
 		}
 		if !e.Type().IsRegular() {
+			return nil
+		}
+		if at := (loc{root: root.root, dir: root.dir, rel: filepath.FromSlash(p)}); secretAt(at) {
+			d.secret++
 			return nil
 		}
 		if len(files) >= maxDiffFiles {
@@ -236,6 +248,9 @@ func (d *differ) dirs(left, right loc) contract.Result {
 			break
 		}
 		res.Errors = append(res.Errors, contract.Errorf(contract.PermissionDenied, "cannot be read, so it was not compared").On(name))
+	}
+	if d.secret > 0 {
+		res.Warnings = append(res.Warnings, secretsLeftOut(d.secret, "compared"))
 	}
 	if d.detail == "summary" {
 		return res

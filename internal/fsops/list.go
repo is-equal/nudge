@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/is-equal/nudge/internal/contract"
+	"github.com/is-equal/nudge/internal/pathglob"
 )
 
 type listIn struct {
@@ -31,6 +32,8 @@ type entryOut struct {
 	Type   string `json:"type"`
 	Size   int64  `json:"size"`
 	Target string `json:"target,omitempty"`
+	// Protected marks a secret file of nudge.yaml: its name is shown, its content never.
+	Protected bool `json:"protected,omitempty"`
 	// Modified is set only when the listing is sorted by time.
 	Modified string `json:"modified,omitempty"`
 }
@@ -84,11 +87,11 @@ func (f *server) listDirectory(ctx context.Context, c *contract.Call, in listIn)
 	} else if !st.IsDir() {
 		return contract.Fail("Cannot list", contract.Errorf(contract.InvalidState, "the path is not a directory").On(in.Path))
 	}
-	glob, err := compileGlob(in.Glob)
+	glob, err := pathglob.Compile(in.Glob)
 	if err != nil {
 		return contract.Fail("Invalid glob", contract.Errorf(contract.InvalidArgument, "glob is not valid: %v", err))
 	}
-	l := lister{f: f, in: in, start: start, glob: glob, skip: skip, limit: or(in.Limit, 500), depth: or(in.Depth, 1), room: f.responseBudget() - envelopeReserve}
+	l := lister{f: f, in: in, start: start, glob: glob, skip: skip, limit: or(in.Limit, 500), depth: or(in.Depth, 1), room: f.responseBudget() - envelopeReserve, secretAt: f.walkSecret(start)}
 	l.excludes = in.ExcludeDirs
 	if l.excludes == nil {
 		l.excludes = defaultExcludes
@@ -127,7 +130,7 @@ type lister struct {
 	f         *server
 	in        listIn
 	start     loc
-	glob      *pathGlob
+	glob      *pathglob.Glob
 	ignores   *ignores
 	excludes  []string
 	skip      int
@@ -139,6 +142,7 @@ type lister struct {
 	tooBig    *contract.Error
 	bad       unreadable
 	room      int
+	secretAt  func(loc) bool
 }
 
 type found struct {
@@ -236,7 +240,7 @@ func (l *lister) matches(p string, d fs.DirEntry) bool {
 			return false
 		}
 	}
-	if !l.glob.match(p) {
+	if !l.glob.Match(p) {
 		return false
 	}
 	return len(l.in.Types) == 0 || slices.Contains(l.in.Types, typeName(d.Type()))
@@ -244,7 +248,7 @@ func (l *lister) matches(p string, d fs.DirEntry) bool {
 
 func (l *lister) entry(p string, d fs.DirEntry) entryOut {
 	at := loc{root: l.start.root, dir: l.start.dir, rel: filepath.FromSlash(p)}
-	e := entryOut{Path: l.f.display(at), Type: typeName(d.Type())}
+	e := entryOut{Path: l.f.display(at), Type: typeName(d.Type()), Protected: l.secretAt(at)}
 	switch d.Type() & fs.ModeType {
 	case 0:
 		if info, err := d.Info(); err == nil {
@@ -282,6 +286,7 @@ type metaOut struct {
 	Modified      string              `json:"modified,omitempty"`
 	SymlinkTarget string              `json:"symlink_target,omitempty"`
 	SHA256        string              `json:"sha256,omitempty"`
+	Protected     bool                `json:"protected,omitempty"`
 	Error         *contract.ItemError `json:"error,omitempty"`
 }
 
@@ -319,6 +324,7 @@ func (f *server) metadataOf(p string, withSHA bool, hash *hasher) (metaOut, *con
 		return metaOut{}, fsError(err, p)
 	}
 	out.Exists = true
+	out.Protected = f.isSecret(l)
 	out.Type = typeName(st.Mode())
 	out.Size = st.Size()
 	out.Mode = fmt.Sprintf("%04o", st.Mode().Perm())
@@ -326,7 +332,7 @@ func (f *server) metadataOf(p string, withSHA bool, hash *hasher) (metaOut, *con
 	if st.Mode()&fs.ModeSymlink != 0 {
 		out.SymlinkTarget, _ = l.root.Readlink(l.rel)
 	}
-	if withSHA && st.Mode().IsRegular() {
+	if withSHA && st.Mode().IsRegular() && !out.Protected {
 		sum, err := hash.sum(l)
 		if err != nil {
 			return metaOut{}, fsError(err, p)

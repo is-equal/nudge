@@ -14,6 +14,8 @@ type fileChange struct {
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
 	Binary    bool   `json:"binary"`
+	// Protected marks a secret file of nudge.yaml: it is listed, and left out of every patch.
+	Protected bool `json:"protected,omitempty"`
 }
 
 var changeWords = map[byte]string{

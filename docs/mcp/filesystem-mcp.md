@@ -225,6 +225,24 @@ approval is the agent tool's own: its allow, ask and deny rules, which read the 
   refuse any path with a `.git` component, with `PATH_NOT_ALLOWED` and a message that points to
   git-mcp, because `.git/config` can hold tokens. A listing, a search and a directory diff always
   skip `.git`; an `exclude_dirs` that leaves it out does not let them in.
+- **Secret files.** The project's `nudge.yaml`, at the root, lists its secret files under
+  `secret_files`, in gitignore syntax: a pattern without `/` matches a name at any depth, `**`
+  any number of folders, a pattern that matches a folder covers what is below it, and a `!`
+  pattern takes a path out again; the last pattern that matches wins. Matching ignores case.
+  No tool reads, searches the content of, compares or changes a secret file, also through a
+  symlink, and no move, copy or delete takes a folder that holds one; each refusal is
+  `PATH_NOT_ALLOWED`. A listing, a name search and `filesystem_get_metadata` show its name with
+  `"protected": true`, never its hash. A content search and a directory diff leave secret files out
+  and say how many in a warning. When `nudge.yaml` cannot be used (not YAML, `secret_files` not a
+  list, an invalid pattern), every file counts as secret and each refusal says why. The file is
+  read when the server opens the roots, so a change takes effect when the agent tool restarts.
+  Through git, the server adds the `nudge.yaml` at the same place on the main branch
+  (`refs/remotes/origin/HEAD`, `refs/heads/main`, `refs/heads/master`, each when it exists), and a
+  path is secret when any of these lists says so: a checkout of a commit from before the file keeps
+  the protection, while an untracked `.env` stays on the disk.
+  Without `nudge.yaml` no file is secret. The agent tool's own rules still cover its own tools and
+  the shell.
+
 - **Running git.** A search and a listing are the only tools that start a process, and only `git
   ls-files`. Git is run directly, never through a shell, with cwd at the root (or at a folder below
   it that holds its own valid `.git`, never one that only looks like a git folder), the call's time

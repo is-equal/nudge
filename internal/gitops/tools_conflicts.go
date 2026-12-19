@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/is-equal/nudge/internal/contract"
+	"github.com/is-equal/nudge/internal/secretfiles"
 )
 
 const maxConflictFileBytes = 4 << 20
@@ -51,6 +52,7 @@ type conflictFile struct {
 	Blocks    []conflictBlock `json:"blocks,omitempty"`
 	Truncated bool            `json:"truncated,omitempty"`
 	Note      string          `json:"note,omitempty"`
+	Protected bool            `json:"protected,omitempty"`
 }
 
 func (s *service) getConflicts(ctx context.Context, _ *contract.Call, r *repo, in conflictsIn) contract.Result {
@@ -63,7 +65,10 @@ func (s *service) getConflicts(ctx context.Context, _ *contract.Call, r *repo, i
 	files := make([]conflictFile, 0, len(st.Conflicted))
 	for _, c := range st.Conflicted {
 		f := conflictFile{Path: c.Path, Kind: c.Status}
-		if in.IncludeContent {
+		switch {
+		case in.IncludeContent && r.secrets(ctx).Match(c.Path):
+			f.Protected, f.Note = true, "a secret file of "+secretfiles.ConfigFile+": its blocks are not returned"
+		case in.IncludeContent:
 			budget = r.addBlocks(&f, budget)
 		}
 		files = append(files, f)
