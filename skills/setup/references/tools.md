@@ -57,8 +57,10 @@ Plugin declaration, in `.claude/settings.json` (merge into the file; never repla
   `claude plugin install nudge@nudge --scope project` once per clone.
 
 MCP servers, in the same `.claude/settings.json`: one more `enabledPlugins` entry per chosen
-server, `"nudge-filesystem@nudge": true` and `"nudge-git@nudge": true`. The plugin starts its
-server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
+server, `"nudge-filesystem@nudge": true` and `"nudge-git@nudge": true`. As for the nudge
+plugin, each collaborator runs `claude plugin install nudge-filesystem@nudge --scope project` and
+`claude plugin install nudge-git@nudge --scope project` once per clone, then restarts Claude Code.
+The plugin starts its server for the project folder (`CLAUDE_PROJECT_DIR`). The tools are named
 `mcp__plugin_nudge-filesystem_filesystem__<tool>` and `mcp__plugin_nudge-git_git__<tool>`.
 
 Required MCP servers: `permissions.deny` in `.claude/settings.json`. A bare tool name removes the

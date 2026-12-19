@@ -29,25 +29,33 @@ setup needs the whole kit (the plugin or a clone of the kit repository) and stop
      of another tool.
    - Neither: a new project. An `AGENTS.md` or `CLAUDE.md` without nudge blocks keeps its
      content; the kit blocks and sections are added around it.
-2. If the project already uses nudge, run
-   `nudge sync --check --kit <kit root>` (if `nudge` is missing, see the update skill). If it
-   exits with 1, a kit copy
-   differs from the installed kit (an older copy or a local edit) or a kit block is missing or
-   doubled: report its lines and suggest the update skill. Do not update them here.
+2. Check the `nudge` CLI with `nudge version`. If it is missing, or older than the kit's
+   `plugin.json`, show the install command for the person's system from the kit's README
+   (Install), and run it only after their explicit OK. If the project already uses nudge, run
+   `nudge sync --check --kit <kit root>`. If it exits with 1, a kit copy differs from the
+   installed kit (an older copy or a local edit) or a kit block is missing or doubled: report
+   its lines and suggest the update skill. Do not update them here.
 3. Read the project: the README, the manifests and lock files, the build and test scripts, the
    CI config and the agent files. Run no command in this step except the one above; only read
-   files, because a build or an install writes to the project or to the home folder.
+   files, because a build or an install writes to the project or to the home folder, except the
+   commands of step 2.
 4. Find the agent tools. Take the line `Agent tools: ...` of the instruction file, or else the
    tools whose files the project has ([references/tools.md](references/tools.md), "Detect").
    List the facts that you found, each with its source, for example "`make test`: Makefile,
    target `test`".
-5. Ask, in one message, only what you did not find. Always ask which agent tools the project
-   supports, with the found tools as the suggestion, and say why: each tool reads its own files,
-   so setup writes only the files of the chosen tools. On a project that uses nudge, show the
-   tools already set up and offer to add or remove one. Usually also: the language of docs,
-   code and commits; the commit style; the actions that need the owner's approval; whether to
-   protect secret files; whether to record the security values; whether to declare the plugin
-   in the project; which MCP servers the project uses, and at which level.
+5. Ask, in one message, in two parts:
+   - The facts that you did not find, and only those: usually the language of docs, code and
+     commits, the commit style and the actions that need the owner's approval.
+   - Every setup choice, always, even an optional one and even when the project already uses
+     nudge, so the person learns what the kit offers. On a project that uses nudge, show what is
+     set up now for each choice and offer to add, change or remove it. Each one comes with its
+     plain context from the choices below:
+     1. which agent tools the project supports, with the found tools as the suggestion, and why:
+        each tool reads its own files, so setup writes only the files of the chosen tools;
+     2. whether to declare the nudge plugin in the project;
+     3. which MCP servers the project uses, none, one or both, and at which level;
+     4. whether to protect secret files;
+     5. whether to record the security values.
 6. Pick the layout from the tools ([references/layouts.md](references/layouts.md)). If the
    layout changes, plan the move in that file.
 7. Build the change, described below. For a tool that the person removes, list each file that
@@ -81,10 +89,10 @@ setup needs the whole kit (the plugin or a clone of the kit repository) and stop
   that are missing.
 - The line `HANDOFF.md` in the project's `.gitignore`.
 
-## Optional steps
+## Setup choices
 
-Offer each one as a question with plain context: what it does, why, and what each person still
-does.
+Step 5 asks each one, with plain context: what it does, why, and what each person still does.
+Skip one only when the person says so.
 
 - Secret-file protection:
   1. Start from the list in [references/secret-files.md](references/secret-files.md). Keep the
@@ -103,15 +111,18 @@ does.
 - MCP servers: the kit has two MCP servers, filesystem-mcp (file tools with previews, backups
   and checked writes) and git-mcp (git tools with previews and stable error codes, with the
   person's own signing and hooks). Each is a plugin of the kit's marketplace, `nudge-filesystem`
-  and `nudge-git`, so the project can take one, both or none. Offer three levels:
+  and `nudge-git`, so the project can take one, both or none, and add or remove one later by
+  running setup again. To remove one, take out its plugin declaration, its blocked tools and its
+  line in the instruction file. Offer three levels:
   1. skills only: no MCP plugin;
   2. available: declare the chosen MCP plugins as in the plugin declaration; the agent may still
      use its own tools;
   3. required: also block the agent's own tools that each chosen server replaces, and ask
      whether to block the shell too, which also stops tests and builds.
-  The steps of each tool are in [references/tools.md](references/tools.md). Each plugin starts
-  its server by name, so the binary must be on the `PATH` that the agent tool sees: check with
-  `git-mcp --version` and `filesystem-mcp --version`. When one is missing or older than the kit,
+  The steps of each tool are in [references/tools.md](references/tools.md); they include the
+  command that installs each plugin, for example `/plugin install nudge-git@nudge` in Claude
+  Code. Each plugin starts its server by name, so the binary must be on the `PATH` that the
+  agent tool sees: check with `git-mcp --version` and `filesystem-mcp --version`. When one is missing or older than the kit,
   show the install command of the person's system from the kit's README (Install) and let them
   run it; run it yourself only after their explicit OK. In the required level,
   add a line to the instruction file that names the servers the project requires. The skills
