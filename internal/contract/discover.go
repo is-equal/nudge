@@ -97,6 +97,7 @@ func (s *Server) bind(req *mcp.CallToolRequest) *Error {
 	if err := roots.checkOutside(s.Cfg.StateDir); err != nil {
 		return asError(err)
 	}
+	roots.AddTemp(s.Cfg.TempDirs, s.Cfg.StateDir)
 	for _, fn := range s.onBind {
 		if err := fn(roots); err != nil {
 			s.log.Error("bind", "error", err.Error())

@@ -3,6 +3,7 @@ package contract
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -10,6 +11,9 @@ import (
 // configuration, never from a tool argument or from file content.
 type Roots struct {
 	list []root
+	// extra are the system temp folders of filesystem-mcp: open by absolute path, never the base of
+	// a relative path, and not part of the project for its backups or its secret files.
+	extra []root
 }
 
 type root struct {
@@ -39,6 +43,69 @@ func NewRoots(paths []string) (*Roots, error) {
 		r.list = append(r.list, root{given: filepath.Clean(abs), real: real})
 	}
 	return r, nil
+}
+
+// AddTemp opens the temp folders, by absolute path, besides the project roots. A folder that is
+// missing, inside a root or another temp folder, or that holds a root or the state dir is left out:
+// a walk of it would pass the secret files of the project or the server's backups.
+func (r *Roots) AddTemp(dirs []string, stateDir string) {
+	state := ""
+	if stateDir != "" {
+		state, _ = realOfNearestExisting(stateDir)
+	}
+	all := func() []root { return append(slices.Clone(r.list), r.extra...) }
+	for _, d := range dirs {
+		if d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(d)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(real); err != nil || !info.IsDir() {
+			continue
+		}
+		if state != "" {
+			if _, in := inside(real, state); in {
+				continue
+			}
+		}
+		if slices.ContainsFunc(all(), func(x root) bool {
+			_, a := inside(x.real, real)
+			_, b := inside(real, x.real)
+			return a || b
+		}) {
+			continue
+		}
+		r.extra = append(r.extra, root{given: filepath.Clean(d), real: real})
+	}
+}
+
+// All returns the real path of each root and then of each temp folder.
+func (r *Roots) All() []string {
+	dirs := r.Dirs()
+	for _, x := range r.extra {
+		dirs = append(dirs, x.real)
+	}
+	return dirs
+}
+
+// IsTemp reports whether dir, as All returns it, is a temp folder.
+func (r *Roots) IsTemp(dir string) bool {
+	return slices.ContainsFunc(r.extra, func(x root) bool { return x.real == dir })
+}
+
+// allowed names the places a path may be in, for a refusal.
+func (r *Roots) allowed() string {
+	s := "the allowed roots: " + strings.Join(r.Dirs(), ", ")
+	if len(r.extra) > 0 {
+		var t []string
+		for _, x := range r.extra {
+			t = append(t, x.real)
+		}
+		s += ", and the temp folders: " + strings.Join(t, ", ")
+	}
+	return s
 }
 
 // Dirs returns the real path of each root, in configuration order.
@@ -71,14 +138,14 @@ func (r *Roots) Resolve(p string) (rootDir, rel string, err *Error) {
 		return r.list[0].real, rel, nil
 	}
 	clean := filepath.Clean(p)
-	for _, x := range r.list {
+	for _, x := range append(slices.Clone(r.list), r.extra...) {
 		for _, base := range []string{x.real, x.given} {
 			if rel, ok := inside(base, clean); ok {
 				return x.real, rel, nil
 			}
 		}
 	}
-	return "", "", Errorf(PathNotAllowed, "path is outside the allowed roots: %s", strings.Join(r.Dirs(), ", ")).On(p)
+	return "", "", Errorf(PathNotAllowed, "path is outside %s", r.allowed()).On(p)
 }
 
 // ResolveExisting resolves an existing path with its symlinks and checks that the real path is
@@ -100,9 +167,9 @@ func (r *Roots) ResolveExisting(p string) (string, *Error) {
 }
 
 // Display gives the path to show to the agent: relative to its root when there is one root,
-// absolute otherwise, so the agent can pass it back unchanged.
+// absolute otherwise and in a temp folder, so the agent can pass it back unchanged.
 func (r *Roots) Display(rootDir, rel string) string {
-	if len(r.list) == 1 {
+	if len(r.list) == 1 && rootDir == r.list[0].real {
 		if rel == "" {
 			return "."
 		}

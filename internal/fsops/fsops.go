@@ -92,7 +92,7 @@ func register(s *contract.Server, opts Options) (*server, error) {
 // open opens each root and the backup store of the project. It runs once, before the first tool.
 func (f *server) open(roots *contract.Roots) error {
 	opened := map[string]*os.Root{}
-	for _, dir := range roots.Dirs() {
+	for _, dir := range roots.All() {
 		r, err := os.OpenRoot(dir)
 		if err != nil {
 			for _, o := range opened {
@@ -105,7 +105,10 @@ func (f *server) open(roots *contract.Roots) error {
 	f.roots = opened
 	f.secrets = map[string]*secrets{}
 	for dir, r := range opened {
-		f.secrets[dir] = loadSecrets(r.FS(), dir, f.opts.GitTimeout)
+		// A temp folder has no nudge.yaml of the project; one planted there must not decide anything.
+		if !roots.IsTemp(dir) {
+			f.secrets[dir] = loadSecrets(r.FS(), dir, f.opts.GitTimeout)
+		}
 	}
 	f.backups = newBackupStore(f.s.Cfg.StateDir, projectKey(roots.Dirs()))
 	return nil

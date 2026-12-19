@@ -48,6 +48,8 @@ type Config struct {
 	ExpectVersion string
 	// StateDir keeps the server's own files, such as backups, outside the roots.
 	StateDir string
+	// TempDirs are the system temp folders that the tools also reach by absolute path (Roots.AddTemp).
+	TempDirs []string
 }
 
 // ParseFlags reads the common flags. extra adds the flags of one server.
@@ -126,6 +128,7 @@ func NewServer(cfg Config, instructions string, logOut io.Writer) (*Server, erro
 		if err := roots.checkOutside(cfg.StateDir); err != nil {
 			return nil, err
 		}
+		roots.AddTemp(cfg.TempDirs, cfg.StateDir)
 	} else {
 		// Codex sends the folder of its session only to a server with this capability.
 		opts.Capabilities = &mcp.ServerCapabilities{Logging: &mcp.LoggingCapabilities{}, Experimental: map[string]any{codexSandboxState: map[string]any{}}}

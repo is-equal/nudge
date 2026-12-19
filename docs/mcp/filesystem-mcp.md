@@ -195,6 +195,7 @@ The shared flags are in [contract.md](contract.md). filesystem-mcp adds:
 | `--backup-keep` | 20 | Number of newest backups to keep for each project. |
 | `--backup-max-age` | `24h` | A backup older than this is removed, and so is an applied record. |
 | `--backup-max-bytes` | 100 MiB | The oldest backups are removed while the project's backups total more than this. |
+| `--temp` | `true` | The tools also reach the system temp folders (`$TMPDIR`, and `/tmp` on Unix) by absolute path, with the same previews, `expected_sha256` and backups. A relative path always means the project. A temp folder that holds the project or the state dir stays closed. `--temp=false` keeps the tools in the roots. |
 
 Three actions need `--allow-destructive`: deleting a directory with its content, replacing a
 non-empty directory, and a restore that would delete a directory with content that the backup did
