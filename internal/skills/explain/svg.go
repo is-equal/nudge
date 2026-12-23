@@ -535,7 +535,7 @@ func labelRules(d *drawing, boxes []rect) []string {
 
 func render(file, dir string) string {
 	if _, err := exec.LookPath("rsvg-convert"); err != nil {
-		return "rsvg-convert not found; install librsvg2-bin"
+		return "rsvg-convert not found; install it with `brew install librsvg` on macOS or `apt install librsvg2-bin` on Debian and Ubuntu"
 	}
 	// The whole path names the PNG, because two folders can hold an SVG of the same name.
 	name := strings.TrimSuffix(strings.ReplaceAll(relPath(file), "/", "__"), ".svg") + ".png"

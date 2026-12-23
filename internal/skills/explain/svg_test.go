@@ -130,7 +130,7 @@ func TestCheckSVGRendersWithRsvgConvert(t *testing.T) {
 	newProject(t, map[string]string{"a.svg": svg("")})
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
-	expectRun(t, 1, lines("a.svg: FILE render: rsvg-convert not found; install librsvg2-bin"), "check-svg", "--png", "out", "a.svg")
+	expectRun(t, 1, lines("a.svg: FILE render: rsvg-convert not found; install it with `brew install librsvg` on macOS or `apt install librsvg2-bin` on Debian and Ubuntu"), "check-svg", "--png", "out", "a.svg")
 	script := "#!/bin/sh\n[ \"$1 $2\" = '-z 1' ] && [ \"$4\" = -o ] && : > \"$5\" && echo \"$5\" >&2\n"
 	if err := os.WriteFile(filepath.Join(bin, "rsvg-convert"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
