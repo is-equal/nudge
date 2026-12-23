@@ -171,6 +171,24 @@ disk, and a retry records it again. When other paths had changes, the commit lan
 lost files; the call succeeds, lists them in `not_committed` and warns, and the files stay
 untracked.
 
+`git_create_commit` with `patch` commits only the hunks of a unified diff against HEAD, so two agents
+can each commit their own changes of one file. The files on disk are never read or changed for it.
+
+- The server copies the index to a temporary one, sets it to HEAD, applies the patch there with
+  `git apply --cached` and runs the normal `git commit` on it, with hooks and signing. A hook sees
+  the hunks as staged. A patch that does not apply to HEAD fails with `CONTENT_MISMATCH`.
+- The staging area then follows. A path with no staged change gets the version of the new commit. For a
+  path with staged changes, git merges HEAD, the staged version and the patch: the staged changes
+  stay on top of the commit, and a patch that was staged already changes nothing. When they
+  conflict, the call fails with `INVALID_STATE` before it commits.
+- A failed commit leaves the staging area as it was. After a timeout in which the commit landed,
+  the staging area is still brought up to it.
+- When an outside process commits just before git reads HEAD, the new commit would undo that one.
+  The server sees it by the parent, moves HEAD back to the outside commit if HEAD has not moved
+  again, and answers `CONCURRENT_MODIFICATION`. A `commit-msg` hook that changes the message hides
+  this case from the server, which then only warns. Another process that stages a path of the patch
+  during the call keeps its version, with a warning, except in the time of two git processes.
+
 A commit without `paths` commits the whole staging area, which every process shares, so another
 process's commit can take what the agent staged. When HEAD moved from `expected_head`, or from the
 HEAD the call read, and git found nothing to commit or read back an empty message, the answer is a

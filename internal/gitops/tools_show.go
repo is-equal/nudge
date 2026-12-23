@@ -27,10 +27,11 @@ func (r *repo) changes(ctx context.Context, diffCmd []string, paths []string) ([
 	return mergeCounts(parseNameStatus(status.stdout), parseNumstat(numstat.stdout)), nil
 }
 
-// patch returns the unified diff cut at maxBytes on a line end.
-// patch returns the unified diff, without the secret files, which excludes names.
+// patch returns the unified diff cut at maxBytes on a line end, without the secret files, which
+// excludes names. The prefixes are fixed, so git_create_commit can take the patch back whatever
+// the person's diff.noprefix says.
 func (r *repo) patch(ctx context.Context, diffCmd []string, paths, excludes []string, contextLines, maxBytes int) (string, bool, *contract.Error) {
-	args := append([]string{diffCmd[0], "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", fmt.Sprintf("-U%d", contextLines)}, diffCmd[1:]...)
+	args := append([]string{diffCmd[0], "-p", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M", fmt.Sprintf("-U%d", contextLines)}, diffCmd[1:]...)
 	out, err := r.run(ctx, spec{args: args, paths: paths, excludes: excludes, readOnly: true, cutOK: true})
 	if err != nil {
 		return "", false, err

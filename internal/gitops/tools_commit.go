@@ -121,6 +121,8 @@ type commitIn struct {
 	AllowEmpty   bool   `json:"allow_empty,omitempty" jsonschema:"allow a commit without changes; default false"`
 	// Paths stages and commits these paths in one call.
 	Paths []string `json:"paths,omitempty" jsonschema:"stage exactly these paths, relative to the repository top level, and commit only them; other staged files stay staged; if the commit fails the staging area is left as it was"`
+	// Patch commits only these hunks, so two agents can commit their own changes of one file.
+	Patch string `json:"patch,omitempty" jsonschema:"unified diff against HEAD: commit only these hunks; the files on disk and other staged changes stay as they are; not with paths"`
 }
 
 // commitPaths commits exactly the given paths with git's own git commit --only, which builds its
@@ -439,6 +441,12 @@ func (s *service) createCommit(ctx context.Context, _ *contract.Call, r *repo, i
 	res := contract.Result{Resources: []string{r.display()}}
 	before := r.head(ctx)
 	base := cmp.Or(in.ExpectedHead, before)
+	if in.Patch != "" {
+		if len(in.Paths) > 0 || in.AllowEmpty {
+			return contract.Fail("Invalid arguments", contract.Errorf(contract.InvalidArgument, "patch goes with neither paths nor allow_empty"))
+		}
+		return r.commitPatch(ctx, in, res, before, base)
+	}
 	if len(in.Paths) > 0 {
 		paths, e := r.repoPaths(in.Paths)
 		if e != nil {
@@ -626,10 +634,13 @@ func (s *service) registerCommitTools() {
 		s.unstageFiles, contract.At("paths", contract.Items(1, 500)))
 	addTool(s, contract.Tool{Name: "git_create_commit", Title: "Create commit", Effect: contract.Additive,
 		Description: "Commits what is staged, with the given message. Fails with INVALID_STATE when nothing is staged. " +
-			"With paths it stages exactly those paths and commits only them in one call; other staged files stay staged, and if the commit fails or times out the staging area is left as it was. Hooks and signing run as in the person's terminal: " +
+			"With paths it stages exactly those paths and commits only them in one call; other staged files stay staged, and if the commit fails or times out the staging area is left as it was. " +
+			"With patch it commits only the hunks of a unified diff against HEAD, for a file that also has changes which are not yours: take the patch from git_get_diff with scope all_uncommitted and detail patch, " +
+			"check that patch_truncated is false, remove the hunks that are not yours, and keep the file headers and the context lines. The files on disk do not change. Hooks and signing run as in the person's terminal: " +
 			"a hook that rejects the commit gives GIT_COMMAND_FAILED with its output, and a signing prompt that was not approved gives SIGNATURE_AUTHORIZATION_REQUIRED, which you retry after the person approves. " +
 			"Pass expected_head to be safe against concurrent changes. Returns the sha, branch, whether it is signed and the signature status."},
-		s.createCommit, contract.At("paths", contract.Items(1, 500)), contract.At("message", contract.Length(1, 20000)), contract.At("expected_head", sha))
+		s.createCommit, contract.At("paths", contract.Items(1, 500)), contract.At("message", contract.Length(1, 20000)), contract.At("expected_head", sha),
+		contract.At("patch", contract.Length(1, 1<<20)))
 	addTool(s, contract.Tool{Name: "git_amend_commit", Title: "Amend commit", Effect: contract.Destructive,
 		Description: "Replaces the HEAD commit with a new one that has the staged changes and, if given, a new message. expected_head is required. " +
 			"Amending a commit that a remote-tracking branch already has needs the server flag --allow-destructive. Returns the old and the new sha; the old commit stays in the reflog."},
