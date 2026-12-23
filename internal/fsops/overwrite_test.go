@@ -93,8 +93,8 @@ func TestEditWhoseTextIsNowAbsentAndWhoseResultIsNotThereStillFails(t *testing.T
 	e := newEnv(t)
 	e.put("a.txt", "something else\n")
 	r, _ := e.apply(changes(ch("op", "edit", "path", "a.txt", "edits", edits("beta", "BETA"), "expected_sha256", sum("alpha beta\n"))))
-	if r.Success || !r.HasError(contract.ContentMismatch) || e.get("a.txt") != "something else\n" {
-		t.Fatalf("want CONTENT_MISMATCH: %+v", r.Errors)
+	if r.Success || !r.HasError(contract.ConcurrentModification) || e.get("a.txt") != "something else\n" {
+		t.Fatalf("want CONCURRENT_MODIFICATION: %+v", r.Errors)
 	}
 }
 
@@ -106,8 +106,8 @@ func TestEditIsNotUnchangedWhenAnotherWriterChangedTheTextTheEditMeantToRemove(t
 	e.put("a.go", other)
 	r, _ := e.apply(changes(ch("op", "edit", "path", "a.go", "expected_sha256", sum(orig),
 		"edits", []any{map[string]any{"old_text": "  debug()\n  run()\n", "new_text": "  run()\n"}})))
-	if r.Success || !r.HasError(contract.ContentMismatch) || e.get("a.go") != other {
-		t.Fatalf("want CONTENT_MISMATCH and no change: %+v", r.Errors)
+	if r.Success || !r.HasError(contract.ConcurrentModification) || e.get("a.go") != other {
+		t.Fatalf("want CONCURRENT_MODIFICATION and no change: %+v", r.Errors)
 	}
 }
 
@@ -121,7 +121,7 @@ func TestRetryIsUnchangedOnlyWhileTheFileIsStillWhatThatChangeProduced(t *testin
 	}
 	writeFile(filepath.Join(e.root, "a.txt"), "alpha\nBETA\nsomeone else\n")
 	r, _ := e.apply(call)
-	if r.Success || !r.HasError(contract.ContentMismatch) {
-		t.Fatalf("another writer changed the file after the change, so the retry is a mismatch: %+v", r.Errors)
+	if r.Success || !r.HasError(contract.ConcurrentModification) {
+		t.Fatalf("another writer changed the file after the change, so the retry fails: %+v", r.Errors)
 	}
 }

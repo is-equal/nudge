@@ -69,8 +69,8 @@ func TestTwoServerProcessesWithDifferentStateDirsWritingTheSameVersionNeverBothS
 		for i := range oks {
 			if oks[i] {
 				wins++
-			} else if codes[i] != "CONTENT_MISMATCH" {
-				t.Fatalf("trial %d: the loser must get CONTENT_MISMATCH, got %q", trial, codes[i])
+			} else if codes[i] != "CONCURRENT_MODIFICATION" {
+				t.Fatalf("trial %d: the loser must get CONCURRENT_MODIFICATION, got %q", trial, codes[i])
 			}
 		}
 		if wins != 1 {

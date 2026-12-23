@@ -278,8 +278,12 @@ func (f *server) checkProof(p planned) *contract.Error {
 	case state == p.c.ExpectedSHA256, f.alreadyWritten(p), f.wasApplied(p, state):
 		return nil
 	}
-	return contract.Errorf(contract.ContentMismatch,
-		"the file changed since you read it (expected sha256 %.12s, found %.12s); read it again and redo the change", p.c.ExpectedSHA256, state).On(f.display(p.at))
+	advice := "read it again and redo the change"
+	if p.c.Op == "edit" {
+		advice += ", or send this edit without expected_sha256, which it does not need"
+	}
+	return contract.Errorf(contract.ConcurrentModification,
+		"the file changed since you read it (expected sha256 %.12s, found %.12s); %s", p.c.ExpectedSHA256, state, advice).On(f.display(p.at))
 }
 
 // requireProofToOverwrite refuses a write onto a file that exists when the agent did not give the

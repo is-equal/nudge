@@ -19,9 +19,9 @@ any client and any model read the same result.
   "warnings": [],
   "errors": [
     {
-      "code": "CONTENT_MISMATCH",
-      "message": "expected_sha256 does not match the file; read it again",
-      "retryable": false,
+      "code": "CONCURRENT_MODIFICATION",
+      "message": "change 1: the file changed since you read it; read it again and redo the change",
+      "retryable": true,
       "requires_user_action": false,
       "target": "src/c.go"
     }
@@ -83,8 +83,8 @@ The codes are stable. An agent branches on `code`, never on `message`. `retryabl
 | `REMOTE_AUTHENTICATION_FAILED` | yes | yes | The remote refused the credentials. |
 | `RESOURCE_NOT_FOUND` | no | no | The file, ref, commit or backup does not exist. |
 | `RESOURCE_ALREADY_EXISTS` | no | no | The target exists and the call did not allow overwriting it. |
-| `CONTENT_MISMATCH` | no | no | The content is not what the call expected, such as an `expected_sha256` or an `old_text`. |
-| `CONCURRENT_MODIFICATION` | yes | no | The state changed after the preview, or another process holds a lock, such as git's `index.lock`; preview again or retry. |
+| `CONTENT_MISMATCH` | no | no | The content is not what the call expected, such as an `old_text` that is not in the file. |
+| `CONCURRENT_MODIFICATION` | yes | no | The state changed after the preview, or a file changed since the agent read it (its `expected_sha256` is stale), or another process holds a lock, such as git's `index.lock`; read or preview again, or retry. |
 | `INVALID_STATE` | no | no | The current state does not allow the operation, such as nothing to commit. |
 | `GIT_CONFLICT` | no | no | The operation stopped on conflicts; the data lists the files. |
 | `GIT_COMMAND_FAILED` | no | no | git failed for another reason, such as a hook; the message has its short output. |

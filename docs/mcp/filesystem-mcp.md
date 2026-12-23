@@ -85,15 +85,15 @@ prefix of a regex) is looked up with `bytes.Index` first, so a file without it c
    a `state_token`.
 3. Call `filesystem_apply_changes` with the same changes, `expected_sha256` on each changed file,
    and the `state_token`. If the files changed since the preview, the call fails with
-   `CONCURRENT_MODIFICATION` before it writes anything. A file whose hash differs from its
-   `expected_sha256` fails with `CONTENT_MISMATCH`.
+   `CONCURRENT_MODIFICATION` before it writes anything, and so does a file whose hash differs
+   from its `expected_sha256`.
 
 A `write` onto a file that exists needs `expected_sha256`, so the agent cannot replace content it
 never read. Without it the call fails with `INVALID_ARGUMENT`, and the message says to read the file
 first or to set `must_not_exist`. A `write` that creates a new file needs no hash. `edit` and
 `patch` keep the hash optional, because their old text proves what the agent saw.
 
-A change that is already in the file is `unchanged`, with a `note`, and not `CONTENT_MISMATCH`:
+A change that is already in the file is `unchanged`, with a `note`, and not an error:
 
 - A `write` whose content equals the file. The end state is what was asked.
 - An `edit` or a `patch` that this server applied before, when the same change arrives again and
@@ -101,7 +101,7 @@ A change that is already in the file is `unchanged`, with a `note`, and not `CON
   records, in the project state, the key of the change (the file, the `expected_sha256` given and
   the change itself) and the hash after it. The records are pruned with the backups, by
   `--backup-max-age` (24 hours by default) and a count. The server never guesses from the text, so a change of another
-  writer is never taken for the agent's own: that edit fails with `CONTENT_MISMATCH`.
+  writer is never taken for the agent's own: that edit fails.
 
 A retry after a lost response is so safe.
 
@@ -190,7 +190,7 @@ lock in the state directory guards the backups. A folder is locked as a unit, so
 in `D/other`. A write into a folder without the read bit fails with `PERMISSION_DENIED`, because
 `os.Root` opens each folder of a path for reading. So two server
 processes that write the same file with the same `expected_sha256` cannot both succeed: the second
-fails with `CONTENT_MISMATCH` (or reports `unchanged` when the first wrote the very same content).
+fails with `CONCURRENT_MODIFICATION` (or reports `unchanged` when the first wrote the very same content).
 The lock lives for one call only, never across calls, and the OS frees it when a process dies. A call
 that waits for the lock ends with the time limit of the call as `OPERATION_TIMEOUT`, and nothing is
 changed. Reads take no lock.

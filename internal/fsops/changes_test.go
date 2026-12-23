@@ -61,8 +61,8 @@ func TestChangeWithAWrongExpectedHashFailsAndLeavesTheFile(t *testing.T) {
 	e := newEnv(t)
 	e.put("a.txt", "one\n")
 	r, _ := e.apply(changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("other\n"))))
-	if r.Success || !r.HasError(contract.ContentMismatch) || e.get("a.txt") != "one\n" {
-		t.Fatalf("want CONTENT_MISMATCH: %+v", r.Errors)
+	if r.Success || !r.HasError(contract.ConcurrentModification) || e.get("a.txt") != "one\n" {
+		t.Fatalf("want CONCURRENT_MODIFICATION: %+v", r.Errors)
 	}
 	r, _ = e.apply(changes(ch("op", "write", "path", "a.txt", "content", "two\n", "expected_sha256", sum("one\n"))))
 	if !r.Success || e.get("a.txt") != "two\n" {

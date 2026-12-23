@@ -25,7 +25,8 @@ const changeHelp = "Each change is an object with op and path, plus only the fie
 	"patch: a unified diff for one file, and expected_sha256. mkdir: nothing more. move: to, overwrite. copy: to, overwrite, recursive. delete: recursive. " +
 	"expected_sha256 is the sha256 that filesystem_read_files gave for the file. " +
 	"A write onto a file that exists needs expected_sha256 (read the file first), or must_not_exist to create only a new file; a write that creates a new file needs none. " +
-	"edit and patch need no hash, because their old text proves what you saw. " +
+	"edit and patch need no hash: an edit without it still works after someone else changed another part of the file. " +
+	"With a hash, a file that changed since you read it fails with CONCURRENT_MODIFICATION. " +
 	"A change whose result is already in the file, for example when you retry after a lost response, is reported as unchanged with a note and is not an error."
 
 func (f *server) addChangeTools() {
