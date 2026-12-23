@@ -143,13 +143,13 @@ func TestRemoteErrorsDoNotLeakCredentialsFromTheUrl(t *testing.T) {
 	}
 }
 
-func TestReadProfileExposesOnlyTheSeventeenReadOnlyTools(t *testing.T) {
+func TestReadProfileExposesOnlyTheEighteenReadOnlyTools(t *testing.T) {
 	t.Parallel()
 	cfg := mcptest.Config("git-mcp", seededRepo(t))
 	cfg.Profile = "read"
 	tools := connectWith(t, cfg, gitopsOptions()).Tools()
-	if len(tools) != 17 {
-		t.Fatalf("want 17 tools, got %d", len(tools))
+	if len(tools) != 18 {
+		t.Fatalf("want 18 tools, got %d", len(tools))
 	}
 	for _, tool := range tools {
 		if !tool.Annotations.ReadOnlyHint {
@@ -158,10 +158,10 @@ func TestReadProfileExposesOnlyTheSeventeenReadOnlyTools(t *testing.T) {
 	}
 }
 
-func TestWriteProfileExposesAllFortyThreeTools(t *testing.T) {
+func TestWriteProfileExposesAllFortyFourTools(t *testing.T) {
 	t.Parallel()
-	if n := len(connect(t, seededRepo(t)).Tools()); n != 43 {
-		t.Fatalf("want 43 tools, got %d", n)
+	if n := len(connect(t, seededRepo(t)).Tools()); n != 44 {
+		t.Fatalf("want 44 tools, got %d", n)
 	}
 }
 

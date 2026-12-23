@@ -25,7 +25,7 @@ with `AMBIGUOUS_TARGET`.
 | Group | Read tools | Write tools |
 |---|---|---|
 | State | `git_get_status`, `git_get_signing_config` | |
-| History | `git_get_log`, `git_show_commits`, `git_get_diff`, `git_get_blame`, `git_get_reflog` | |
+| History | `git_get_log`, `git_search_history`, `git_show_commits`, `git_get_diff`, `git_get_blame`, `git_get_reflog` | |
 | Branches | `git_list_branches`, `git_compare_branches` | `git_create_branch`, `git_switch_branch`, `git_rename_branch`, `git_delete_branch`* |
 | Commits | | `git_stage_files`, `git_unstage_files`, `git_create_commit`, `git_amend_commit`* |
 | Merge and rebase | `git_preview_merge`, `git_preview_rebase` | `git_execute_merge`, `git_execute_rebase`*, `git_cherry_pick`, `git_revert` |
@@ -36,7 +36,7 @@ with `AMBIGUOUS_TARGET`.
 | Tags | `git_list_tags` | `git_create_tag`, `git_delete_tag`* |
 | Worktrees | `git_list_worktrees` | `git_add_worktree`, `git_remove_worktree`* |
 
-The server has 43 tools: 17 read tools and 26 write tools. A star marks a tool annotated as
+The server has 44 tools: 18 read tools and 26 write tools. A star marks a tool annotated as
 destructive. With `--profile read` the server offers only the read tools.
 
 ## Preview and execute
@@ -51,6 +51,31 @@ Merge, rebase and recovery run in two steps:
 A conflict leaves the operation in progress. Read it with `git_get_conflicts`, settle it with
 `git_resolve_conflicts`, then call `git_continue_operation`, or undo it with
 `git_abort_operation`.
+
+## Searching the history
+
+`git_search_history` finds the commits that added or removed a text, for example names or keys
+before a first push. It reads `git log -p` and matches each changed line, and each line of the
+commit messages, with one engine: a literal text, or Go RE2 with `regex`.
+
+- **Scope.** The history of HEAD, a `revision` or range such as `origin/main..HEAD`, or every branch
+  and tag with `all`. `paths` narrows it to the commits that touch them, side branches included. The
+  stash and the reflog are not searched.
+- **Changes.** `change` is `added` by default, because a line that was ever in the history was added
+  by some commit; `removed` and `both` find when a line went. A merge counts only for the lines that
+  are in none of its parents. A renamed file counts as removed and added whole, so content moved
+  out of a secret file is found under its new name.
+- **Answer.** For each commit the paths, the kind of change, up to 20 line numbers and the exact
+  count, for at most 100 files; never the matching text. `in_message` says that the message
+  matches, and the subject is then left out. Read the text with `git_show_commits`.
+- **Not searched.** Secret files: a match there would confirm a guess at their content, so
+  `secret_files` lists those that were committed, with the newest commit. Binary files, and what is
+  past the first MiB of a line, are counted in a warning. File names and authors are never searched.
+- **Paging.** The answer ends between two commits, at `limit` commits with a match (50 by default) or at
+  the response budget. `complete` is `false` when commits are left; go on with `skip` set to
+  `next_skip`. At the time limit the call fails with `OPERATION_TIMEOUT` and still returns what it
+  scanned, with `next_skip`. The absence of a match proves nothing until `complete` is `true` and no
+  warning names what was left out.
 
 ## Flags
 
@@ -229,7 +254,8 @@ to record the new submodule commit.
   before the file keeps the protection while an untracked `.env` stays on the disk. A path is
   secret when any of these lists says so. `git_get_diff` and `git_show_commits` list a secret file
   with `"protected": true` and leave it out of the patch, both sides of a rename included, through
-  git's own `:(exclude,literal)` pathspec, with a warning or a note. `git_get_blame` with
+  git's own `:(exclude,literal)` pathspec, with a warning or a note. `git_search_history` never
+  searches one and lists it when it was committed. `git_get_blame` with
   `include_text` refuses it with `PATH_NOT_ALLOWED`, and `git_get_conflicts` returns no blocks for
   it. Names, counts and history stay visible. The lists are read at each call. A broken list makes
   every file secret. Commits, checkouts and reverts of a secret file still work, because they

@@ -157,7 +157,7 @@ func TestTheDocsListExactlyTheRegisteredTools(t *testing.T) {
 	cases := map[string]struct {
 		file, prefix string
 		count        int
-	}{"git": {"git-mcp.md", "git_", 43}, "fs": {"filesystem-mcp.md", "filesystem_", 10}}
+	}{"git": {"git-mcp.md", "git_", 44}, "fs": {"filesystem-mcp.md", "filesystem_", 10}}
 	for which, c := range cases {
 		b := build(t, which, "write")
 		registered := map[string]bool{}
@@ -178,8 +178,8 @@ func TestTheDocsListExactlyTheRegisteredTools(t *testing.T) {
 				t.Errorf("%s: %s is in the docs and not registered", which, name)
 			}
 		}
-		if which == "git" && !strings.Contains(text, "The server has 43 tools: 17 read tools and 26 write tools") {
-			t.Errorf("the git docs must state 43 tools, 17 read and 26 write")
+		if which == "git" && !strings.Contains(text, "The server has 44 tools: 18 read tools and 26 write tools") {
+			t.Errorf("the git docs must state 44 tools, 18 read and 26 write")
 		}
 	}
 }
@@ -205,7 +205,7 @@ func TestGitDocsMarkExactlyTheDestructiveToolsWithAStar(t *testing.T) {
 			read++
 		}
 	}
-	if read != 17 {
-		t.Errorf("the docs say 17 read tools, the server has %d", read)
+	if read != 18 {
+		t.Errorf("the docs say 18 read tools, the server has %d", read)
 	}
 }

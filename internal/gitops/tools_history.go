@@ -191,5 +191,6 @@ func (s *service) registerHistoryTools() {
 		Description: "Shows which commit last changed each line of a file, grouped in hunks with author, date and summary. " +
 			"At most 400 lines per call; pass start_line and end_line for more. Add include_text to get the lines themselves."},
 		s.getBlame, contract.At("start_line", contract.Range(1, 10000000)), contract.At("end_line", contract.Range(1, 10000000)))
+	s.registerSearchTool()
 	s.registerShowDiffTools()
 }
