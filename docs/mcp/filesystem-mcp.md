@@ -48,6 +48,18 @@ An agent can read and search text with these tools alone.
 `filesystem_read_files` takes `line_numbers`: each line starts with its number and a tab, and
 `max_bytes_per_file` and the response budget count that prefix.
 
+**Large reads.** The files of one `filesystem_read_files` call share the response: about 90% of
+`--max-response-bytes` is for them. What does not fit is never lost in silence:
+
+- An item cut after a whole line has `truncated` and `next_line`, the `start_line` of the next read.
+  An item cut inside a line that is too long has no `next_line`.
+- After the first item that finds no room, the rest are not read. `files` lists each one with an
+  error and, for a file inside the roots, its `size_bytes`; the size never asks the person anything.
+- `next_batch` holds the unread items that fit together in the next call, ready to pass as `items`. It
+  leaves out a path that is missing, secret or outside the roots.
+- The call has one `LIMIT_EXCEEDED` error for all the unread items. With very many items, the
+  list itself can be cut, and a warning says how many are not in it.
+
 **Ignored files.** When git is on `PATH` and the root is in a work tree, a search and a listing run
 `git ls-files -z --others --ignored --exclude-standard --directory` once and skip what it lists. That
 is git's own answer: nested `.gitignore`, `.git/info/exclude`, `core.excludesFile` and negation, and
@@ -324,6 +336,5 @@ and the exact path:
   protect them, and git runs them when the repository's config points to them.
 - A backup in the state folder can be changed by anyone who can write that folder. Restore checks
   each entry, but the state folder needs the same protection as the user's home folder.
-- With many items near the `--max-response-bytes` limit, the per-item errors can exceed the cap.
-  A read call then fails with `RESPONSE_TOO_LARGE`; send fewer items. A write call that succeeded
+- With many failed changes, the per-item errors can exceed `--max-response-bytes`. A write call that succeeded
   stays a success with only `backup_id` in `data` and a warning; read the files to check them.

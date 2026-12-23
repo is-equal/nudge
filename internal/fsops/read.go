@@ -1,6 +1,7 @@
 package fsops
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,24 +26,35 @@ type readItem struct {
 	EndLine   int    `json:"end_line,omitempty" jsonschema:"last line to return, included"`
 }
 
+// unreadOut is an item that the response had no room for.
+type unreadOut struct {
+	Path      string              `json:"path"`
+	SizeBytes int64               `json:"size_bytes,omitempty"`
+	Truncated bool                `json:"truncated"`
+	Error     *contract.ItemError `json:"error"`
+}
+
 type fileOut struct {
-	Path       string              `json:"path"`
-	SHA256     string              `json:"sha256,omitempty"`
-	SizeBytes  int64               `json:"size_bytes"`
-	TotalLines int                 `json:"total_lines"`
-	StartLine  int                 `json:"start_line"`
-	EndLine    int                 `json:"end_line"`
-	Content    string              `json:"content"`
-	Truncated  bool                `json:"truncated"`
-	Error      *contract.ItemError `json:"error,omitempty"`
+	Path       string `json:"path"`
+	SHA256     string `json:"sha256,omitempty"`
+	SizeBytes  int64  `json:"size_bytes"`
+	TotalLines int    `json:"total_lines"`
+	StartLine  int    `json:"start_line"`
+	EndLine    int    `json:"end_line"`
+	Content    string `json:"content"`
+	Truncated  bool   `json:"truncated"`
+	// NextLine is where the next read goes on, when the content was cut after a whole line.
+	NextLine int                 `json:"next_line,omitempty"`
+	Error    *contract.ItemError `json:"error,omitempty"`
 }
 
 const (
 	// envelopeReserve is kept free for the envelope, the summary, the warnings and the errors.
 	envelopeReserve = 1024
 	// itemOverhead is the JSON size of an item without its content and path.
-	itemOverhead     = 400
-	minItemRoom      = 64
+	itemOverhead = 400
+	// minItemRoom is the least room worth a read; it also covers the errors of a failed item.
+	minItemRoom      = 400
 	defaultReadBytes = 32 << 10
 	// maxHashFactor bounds the size of a file that a ranged read hashes, in multiples of MaxFileBytes.
 	maxHashFactor = 64
@@ -62,7 +74,8 @@ func (f *server) addReadTools() {
 			"For each file it returns the content, the sha256 of the whole file, the size, the total number of lines and the lines returned. " +
 			"Pass the sha256 later as expected_sha256 when you change the file.\n\n" +
 			"Paths inside .git are refused (they can hold credentials); use git-mcp. Limits: binary files return an error with their size and sha256 and no content. A file larger than the server file limit needs start_line and end_line. " +
-			"When the content or the response is too long, the item has truncated true: read the next line range. One failed item does not stop the others.",
+			fmt.Sprintf("One response holds about %d KB of content for all its files, less in some agent tools, and one file at most max_bytes_per_file (32 KB by default), so read few large files per call. ", f.readBudget()>>10) +
+			"An item cut there has truncated true: read on from next_line. Files that did not fit are listed with their size, and next_batch holds the items to pass in the next call. One failed item does not stop the others.",
 		Effect:     contract.ReadOnly,
 		Idempotent: true,
 	}, schema, f.readFiles)
@@ -76,44 +89,109 @@ func (f *server) readFiles(ctx context.Context, c *contract.Call, in readIn) con
 	if perFile == 0 {
 		perFile = defaultReadBytes
 	}
-	budget := f.responseBudget() - envelopeReserve
-	out := make([]fileOut, len(in.Items))
+	budget := f.readBudget()
+	// reserve[i] is the room that the items after i need if they stay unread, so a full response
+	// still lists them. It takes at most half of the budget.
+	reserve := make([]int, len(in.Items))
+	for i := len(in.Items) - 1; i > 0; i-- {
+		reserve[i-1] = min(reserve[i]+unreadCost(in.Items[i]), budget/2)
+	}
+	out := make([]any, 0, len(in.Items))
 	var errs []*contract.Error
 	var resources []string
-	skipped := 0
+	var unread []readItem
+	cut := false
 	for i, it := range in.Items {
-		out[i].Path = it.Path
-		room := budget - itemOverhead - 2*len(it.Path)
-		if room < minItemRoom || ctx.Err() != nil {
-			e := limited("the response is full before this item", fmt.Sprintf("%d bytes per response", f.s.MaxResponseBytes()), "--max-response-bytes", "read this item in another call, with fewer items per call")
-			out[i].Truncated, out[i].Error = true, contract.AsItem(e)
-			errs = append(errs, e.On(it.Path))
-			skipped++
+		room := budget - reserve[i] - itemOverhead - 2*len(it.Path)
+		// After the first unread item the rest stay unread too, so next_batch keeps the order asked.
+		if len(unread) > 0 || room < minItemRoom || ctx.Err() != nil {
+			unread = append(unread, it)
 			continue
 		}
 		o, e := f.readOne(reading(c), it, perFile, room, in.LineNumbers)
 		if e != nil {
 			o = fileOut{Path: it.Path, Error: contract.AsItem(e), SizeBytes: o.SizeBytes, SHA256: o.SHA256}
 			errs = append(errs, e.On(it.Path))
-			budget -= jsonSize(errs[len(errs)-1])
+			budget -= jsonSize(e)
 		} else {
 			resources = append(resources, o.Path)
+			cut = cut || o.Truncated
 		}
 		budget -= o.cost()
-		out[i] = o
+		out = append(out, o)
 	}
-	res := contract.Result{Data: map[string]any{"semantics": contract.Independent, "files": out}, Errors: errs, Resources: resources}
-	res.Summary = fmt.Sprintf("Read %d of %d files", len(in.Items)-len(errs), len(in.Items))
-	if skipped > 0 {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("%d files were not read because the response budget was used up; read them again in a smaller batch", skipped))
-	}
-	for _, o := range out {
-		if o.Truncated && o.Error == nil && o.Content != "" {
-			res.Warnings = append(res.Warnings, "some content is truncated; read the next line range to get the rest")
-			break
+	data := map[string]any{"semantics": contract.Independent}
+	res := contract.Result{Summary: fmt.Sprintf("Read %d of %d files", len(in.Items)-len(errs)-len(unread), len(in.Items)), Resources: resources}
+	if len(unread) > 0 {
+		listed, next := f.listUnread(unread, perFile, budget)
+		out = append(out, listed...)
+		advice := "read them in another call, with fewer items per call"
+		if len(next) > 0 {
+			data["next_batch"] = next
+			advice = "pass next_batch as items in the next call"
+		}
+		errs = append(errs, limited(fmt.Sprintf("%d files were not read because the response is full", len(unread)),
+			fmt.Sprintf("%d bytes per response", f.s.MaxResponseBytes()), "--max-response-bytes", advice))
+		if n := len(unread) - len(listed); n > 0 {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%d of the files that were not read are not listed, for lack of room", n))
 		}
 	}
+	if cut {
+		res.Warnings = append(res.Warnings, "some content is truncated; read on with next_line as start_line")
+	}
+	data["files"] = out
+	res.Data, res.Errors = data, errs
 	return res
+}
+
+// readBudget is the room for the items of one read. Each item counts at the size of its JSON, so
+// it can use more of the response than the other tools do.
+func (f *server) readBudget() int { return f.s.MaxResponseBytes()*9/10 - envelopeReserve }
+
+func newUnread(it readItem, size int64) unreadOut {
+	return unreadOut{Path: it.Path, SizeBytes: size, Truncated: true,
+		Error: &contract.ItemError{Code: contract.LimitExceeded, Message: "not read"}}
+}
+
+// unreadCost is the most room that an unread item takes, in the list and in next_batch.
+func unreadCost(it readItem) int { return jsonSize(newUnread(it, 1<<31)) + jsonSize(it) + 2 }
+
+// listUnread lists the items that were not read, with their sizes, as far as room allows, and picks
+// those of them that fit together in the next call.
+func (f *server) listUnread(items []readItem, perFile, room int) (listed []any, next []readItem) {
+	left := f.readBudget()
+	for _, it := range items {
+		if room -= unreadCost(it); room < 0 {
+			break
+		}
+		size, readable := f.sizeWithoutAsking(it.Path)
+		listed = append(listed, newUnread(it, size))
+		if !readable {
+			continue
+		}
+		// The JSON of a text is about a tenth longer than the text.
+		need := int(min(size, int64(perFile)))*11/10 + itemOverhead + unreadCost(it)
+		if len(next) == 0 || need <= left {
+			next = append(next, it)
+			left -= need
+		}
+	}
+	return listed, next
+}
+
+// sizeWithoutAsking returns the size of a file inside the roots. It never puts a question to the
+// person, so a path outside gives 0. readable is false when a read would fail or ask.
+func (f *server) sizeWithoutAsking(p string) (size int64, readable bool) {
+	dir, rel, e := f.s.Roots.Resolve(p)
+	if e != nil || hasGitComponent(rel) {
+		return 0, false
+	}
+	l := loc{root: f.roots[dir], dir: dir, rel: cmp.Or(rel, ".")}
+	st, err := l.root.Stat(l.rel)
+	if err != nil || !st.Mode().IsRegular() {
+		return 0, false
+	}
+	return st.Size(), !f.isSecret(l)
 }
 
 func (o fileOut) cost() int {
@@ -185,7 +263,7 @@ func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int, n
 	start, end := max(it.StartLine, 1), it.EndLine
 	var content strings.Builder
 	sc := newLineScanner(r)
-	line := 0
+	line, partial := 0, false
 	for sc.Scan() {
 		line++
 		if line < start || (end > 0 && line > end) {
@@ -205,6 +283,7 @@ func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int, n
 			if content.Len() == 0 {
 				part, _ := fitJSON(cutBytes(text, room), jsonRoom)
 				content.WriteString(part)
+				partial = true // the cut is inside the line, so no line range reads on from it
 				jsonRoom -= jsonLen(part)
 				out.EndLine = line
 			}
@@ -219,6 +298,9 @@ func fillLines(out *fileOut, r io.Reader, it readItem, maxBytes, jsonRoom int, n
 	}
 	out.TotalLines = line
 	out.StartLine = start
+	if out.Truncated && !partial {
+		out.NextLine = out.EndLine + 1
+	}
 	if start > line && !(line == 0 && start == 1) {
 		return contract.Errorf(contract.InvalidArgument, "start_line %d is after the last line; the file has %d lines", start, line)
 	}

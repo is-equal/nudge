@@ -1,11 +1,14 @@
 package fsops_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/is-equal/nudge/internal/contract"
 	"github.com/is-equal/nudge/internal/fsops"
+	"github.com/is-equal/nudge/internal/mcptest"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type readData struct {
@@ -18,10 +21,12 @@ type readData struct {
 		EndLine    int    `json:"end_line"`
 		Content    string `json:"content"`
 		Truncated  bool   `json:"truncated"`
+		NextLine   int    `json:"next_line"`
 		Error      *struct {
 			Code contract.Code `json:"error_code"`
 		} `json:"error"`
 	} `json:"files"`
+	NextBatch []map[string]any `json:"next_batch"`
 }
 
 func read(e *env, items ...map[string]any) (readData, bool) {
@@ -105,7 +110,7 @@ func TestReadOfALongFileStopsAtTheByteLimitAndSaysSo(t *testing.T) {
 	e.put("long.txt", strings.Repeat("line of text\n", 100))
 	r := e.c.Call("filesystem_read_files", map[string]any{"items": []any{ch("path", "long.txt")}, "max_bytes_per_file": 50})
 	f := decode[readData](t, r).Files[0]
-	if !f.Truncated || len(f.Content) > 50 || f.EndLine != 3 || f.TotalLines != 100 {
+	if !f.Truncated || len(f.Content) > 50 || f.EndLine != 3 || f.NextLine != 4 || f.TotalLines != 100 {
 		t.Fatalf("want truncated content of 3 lines: %+v", f)
 	}
 }
@@ -170,5 +175,119 @@ func TestReadAtTheSmallestResponseLimitReturnsATruncatedItemNotAnError(t *testin
 	d := decode[readData](t, r)
 	if r.HasError(contract.ResponseTooLarge) || len(d.Files) != 1 || !d.Files[0].Truncated || d.Files[0].Content == "" {
 		t.Fatalf("want a truncated item: %+v %s", r.Errors, r.Data[:min(len(r.Data), 100)])
+	}
+}
+
+// readEverything follows next_line and next_batch as the tool says, and returns the joined content
+// of each path and the number of calls.
+func readEverything(t *testing.T, e *env, items []any) (map[string]string, int) {
+	t.Helper()
+	got, calls := map[string]string{}, 0
+	for len(items) > 0 {
+		if calls++; calls > 500 {
+			t.Fatal("the read makes no progress")
+		}
+		r := e.c.Call("filesystem_read_files", map[string]any{"items": items})
+		if r.HasError(contract.ResponseTooLarge) {
+			t.Fatalf("the response is over the limit: %+v", r.Errors)
+		}
+		d := decode[readData](t, r)
+		asked := items
+		items = nil
+		listed := map[string]bool{}
+		for _, f := range d.Files {
+			listed[f.Path] = true
+			got[f.Path] += f.Content
+			if f.NextLine > 0 {
+				items = append(items, ch("path", f.Path, "start_line", f.NextLine))
+			}
+		}
+		next := map[string]bool{}
+		for _, it := range d.NextBatch {
+			items = append(items, it)
+			next[it["path"].(string)] = true
+		}
+		// The rest: listed as unread and not in next_batch, or not even listed.
+		for _, it := range asked {
+			p := it.(map[string]any)["path"].(string)
+			if unread := got[p] == "" && !next[p]; unread || !listed[p] {
+				items = append(items, it)
+			}
+		}
+	}
+	return got, calls
+}
+
+func TestFollowingNextLineAndNextBatchReadsEveryFileWhole(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	want := map[string]string{}
+	var items []any
+	for i, size := range []int{900, 40, 1500, 3, 700, 10} {
+		p := string(rune('a'+i)) + ".txt"
+		want[p] = strings.Repeat("a line with \"quotes\" in it\n", size)
+		e.put(p, want[p])
+		items = append(items, ch("path", p))
+	}
+	got, calls := readEverything(t, e, items)
+	for p, text := range want {
+		if got[p] != text {
+			t.Errorf("%s: got %d bytes, want %d", p, len(got[p]), len(text))
+		}
+	}
+	if calls > 5 {
+		t.Errorf("%d calls for about 90 KB", calls)
+	}
+}
+
+func TestUnreadItemsHaveTheirSizeOneErrorAndTheNextBatch(t *testing.T) {
+	t.Parallel()
+	asked := false
+	e := newEnv(t, withNudge("secret_files:\n  - .env\n"), withClient(mcptest.ClientOptions{Elicit: func(*mcp.ElicitParams) (*mcp.ElicitResult, error) {
+		asked = true
+		return &mcp.ElicitResult{Action: "decline"}, nil
+	}}))
+	e.put("big.txt", strings.Repeat("x\n", 10000))
+	e.put("big2.txt", strings.Repeat("y\n", 15000))
+	e.put("c.txt", "0123456789")
+	e.put(".env", "TOKEN=x\n")
+	writeFile(filepath.Join(e.outside, "o.txt"), "o")
+	r := e.c.Call("filesystem_read_files", map[string]any{"items": []any{ch("path", "big.txt"), ch("path", "big2.txt"),
+		ch("path", "c.txt", "start_line", 1, "end_line", 1), ch("path", ".env"), ch("path", filepath.Join(e.outside, "o.txt")), ch("path", "gone.txt")}})
+	d := decode[readData](t, r)
+	if r.Success || len(r.Errors) != 1 || r.Errors[0].Code != contract.LimitExceeded || !strings.HasPrefix(r.Errors[0].Message, "4 files were not read") {
+		t.Fatalf("one error for all unread files: %+v", r.Errors)
+	}
+	if len(d.Files) != 6 || d.Files[2].SizeBytes != 10 || d.Files[2].Error == nil || d.Files[1].NextLine == 0 {
+		t.Fatalf("%+v", d.Files[1:])
+	}
+	if len(d.NextBatch) != 1 || d.NextBatch[0]["path"] != "c.txt" || d.NextBatch[0]["end_line"] != 1.0 {
+		t.Fatalf("next_batch holds only what can be read, with its range: %v", d.NextBatch)
+	}
+	if asked {
+		t.Fatal("the size of an unread file must not ask the person")
+	}
+}
+
+func TestAReadOfTheMostItemsNeverOverflowsTheResponse(t *testing.T) {
+	t.Parallel()
+	for _, limit := range []int{4096, 8192, 48 * 1024} {
+		e := newEnv(t, withConfig(func(c *contract.Config) { c.MaxResponseBytes = limit }))
+		var items, missing []any
+		for i := range 100 {
+			p := "a/folder/with/a/long/name/file-" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + ".txt"
+			e.put(p, strings.Repeat("text\n", 200))
+			items = append(items, ch("path", p))
+			missing = append(missing, ch("path", p+".gone"))
+		}
+		for _, list := range [][]any{items, missing} {
+			r := e.c.Call("filesystem_read_files", map[string]any{"items": list})
+			if r.HasError(contract.ResponseTooLarge) || len(decode[readData](t, r).Files) == 0 {
+				t.Errorf("limit %d: %+v", limit, r.Errors[len(r.Errors)-1])
+			}
+		}
+		if got, _ := readEverything(t, e, items); len(got) < 100 {
+			t.Errorf("limit %d: read %d of 100 files", limit, len(got))
+		}
 	}
 }
