@@ -24,6 +24,7 @@ lowest server version that the plugin needs, and an older server warns once
 | `filesystem_preview_changes` | read | Shows what a list of changes would do and returns a `state_token`. |
 | `filesystem_list_backups` | read | Lists the saved backups, newest first. |
 | `filesystem_apply_changes` | destructive | Writes, edits, appends, patches, creates directories, moves, copies and deletes. |
+| `filesystem_replace` | destructive | Replaces a text, or what a regex matches, in many files, after a preview. |
 | `filesystem_restore_backup` | destructive | Puts files back as a backup saved them. |
 
 With `--profile read` the server offers only the seven read tools.
@@ -128,6 +129,30 @@ Before the first change, `filesystem_apply_changes` saves a backup of every path
 returns `backup_id`. `filesystem_restore_backup` with that id undoes the call. The backups live in
 the state folder, which is outside every root.
 
+### The same change in many files
+
+`filesystem_replace` replaces `old_text` with `new_text` in every file of `paths` (files or folders,
+the root by default), filtered by `glob`, `extensions`, `exclude_dirs` and `include_ignored` as a
+search. A file named in `paths` needs no filter to match.
+
+1. Without `state_token` it changes nothing. It returns the exact totals (`files_matched`, `matches`),
+   the matches of each file, up to three changed places per file with the lines `before` and `after`,
+   as far as the response has room, and a `state_token`.
+2. The same arguments with that `state_token` apply it, all files or none, with a backup.
+
+The token covers the arguments and each file that matches with its content. If a file that matches
+changed, or another file now matches, the call fails with `CONCURRENT_MODIFICATION` and changes
+nothing. A retry of a call that was applied answers `already_applied` with its `backup_id`.
+
+- `whole_word` skips a match inside a longer word. Letters of every language, digits and `_` make
+  words.
+- `regex` is Go RE2 over the whole file, with `^` and `$` at each line. In `new_text`, `${1}` and
+  `${name}` are groups and `$$` is a dollar sign. A group that the expression does not have is
+  refused, because Go would replace `$1x` with nothing.
+- A file with only CRLF line ends is matched as if it had LF, and keeps CRLF.
+- Secret, binary, too large and unreadable files are never changed, and a warning counts them.
+- At most 1000 files and 50 MiB in one call, the limits of a backup, and 100,000 matches in a file.
+
 **Retention.** A backup is removed when any one of these holds:
 
 - it is older than `--backup-max-age` (24 hours by default);
@@ -160,7 +185,7 @@ the sorted real paths of the roots. Two projects never share backups, `filesyste
 lists only the backups of its own project, and the pruning of one project never touches another.
 Two servers on the same roots and the same `--state-dir` share the state.
 
-`filesystem_apply_changes`, and `filesystem_restore_backup` hold OS locks
+`filesystem_apply_changes`, an apply of `filesystem_replace` and `filesystem_restore_backup` hold OS locks
 for the whole call: the check of the hashes, the backup, the writes and the pruning. The locks are
 hierarchical reader-writer locks on folders, so they depend on the paths only, never on `--state-dir`
 or on the roots, and two servers with nested roots exclude each other:

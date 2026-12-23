@@ -58,7 +58,7 @@ func (f *server) addChangeTools() {
 		Description: "Change the project's files: write, edit, append, patch, create directories, move, copy and delete; use it instead of sed -i, shell redirection or your agent tool's own edit tools. " + changeHelp +
 			"\n\nBefore the first change it saves a backup of every path it may touch and returns backup_id; filesystem_restore_backup undoes the call. " +
 			"With mode all_or_nothing (default), a failed change rolls back the earlier ones. With independent, every change runs and each has its own result. " +
-			"An edit needs old_text to occur exactly once. Deleting a directory with its content is refused unless the person started the server with that permission.",
+			"An edit needs old_text to occur exactly once. For the same change in many files, use filesystem_replace. Deleting a directory with its content is refused unless the person started the server with that permission.",
 		Effect: contract.Destructive,
 	}, contract.Schema[applyIn](rules...), f.applyChanges)
 }

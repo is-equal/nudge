@@ -146,7 +146,7 @@ func TestReadProfileListsOnlyTheReadOnlyTools(t *testing.T) {
 	}
 }
 
-func TestTheWriteProfileListsNineToolsAndMarksTheDestructiveOnes(t *testing.T) {
+func TestTheWriteProfileListsTenToolsAndMarksTheDestructiveOnes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	destructive := map[string]bool{}
@@ -155,7 +155,7 @@ func TestTheWriteProfileListsNineToolsAndMarksTheDestructiveOnes(t *testing.T) {
 			destructive[tool.Name] = true
 		}
 	}
-	if len(e.c.Tools()) != 9 || !destructive["filesystem_apply_changes"] || !destructive["filesystem_restore_backup"] || len(destructive) != 2 {
+	if len(e.c.Tools()) != 10 || !destructive["filesystem_apply_changes"] || !destructive["filesystem_restore_backup"] || !destructive["filesystem_replace"] || len(destructive) != 3 {
 		t.Fatalf("tools=%d destructive=%v", len(e.c.Tools()), destructive)
 	}
 }

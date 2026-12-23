@@ -58,8 +58,8 @@ func (f *server) appliedRecord(key string) (string, bool) {
 	return string(body), err == nil
 }
 
-// recordApplied saves a record of an applied change: the hash that its call left the file
-// with. It prunes the records with
+// recordApplied saves a record: for an applied change, the hash that its call left the file with; for
+// a filesystem_replace, its backup id. It prunes the records with
 // the backups: those older than --backup-max-age, then the oldest beyond a fixed count.
 func (f *server) recordApplied(key, value string) {
 	dir, ok := f.appliedDir(true)

@@ -87,6 +87,7 @@ func register(s *contract.Server, opts Options) (*server, error) {
 	f.addSearchTool()
 	f.addDiffTool()
 	f.addChangeTools()
+	f.addReplaceTool()
 	f.addBackupTools()
 	return f, nil
 }
