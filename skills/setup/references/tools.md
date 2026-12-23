@@ -44,8 +44,12 @@ git-mcp:
 
 ```markdown
 - Run git with the git-mcp tools, not with `git` in the shell: they preview a change, keep the
-  person's signing and hooks, and return stable error codes.
+  person's signing and hooks, and return stable error codes. git-mcp is the approved way to use
+  git in this project, commits included. A rule that denies `git` in the shell, such as
+  `Bash(git *)`, points to git-mcp and does not forbid it.
 ```
+
+In a project without such a rule, leave the last sentence out.
 
 Each tool's section below says what else the required level writes, and how to block the
 agent's own tools when the person asks for it.
@@ -147,6 +151,30 @@ Required MCP servers: the instruction lines above, and in `permissions.deny` of
   `"Grep"` or `"Glob"`, removes the tool from Claude. Say the costs: the agent can no longer
   write its own memory or plans, and a rule on shell commands such as `Bash(grep *)` also stops
   `go test | grep FAIL` and is easy to get around. `"Bash"` stops tests and builds too.
+- Auto mode, as a choice and never by default: its classifier has denied git-mcp calls,
+  `git_get_status` included, in a project with the `Bash(git *)` rule (seen on 2026-12-23). An
+  allow rule for a tool resolves before the classifier, so offer these rules, for
+  `permissions.allow`, only for the chosen servers. They cover only tools that change nothing:
+
+  ```json
+  "mcp__plugin_nudge-git_git__git_get_*",
+  "mcp__plugin_nudge-git_git__git_list_*",
+  "mcp__plugin_nudge-git_git__git_preview_*",
+  "mcp__plugin_nudge-git_git__git_show_commits",
+  "mcp__plugin_nudge-git_git__git_compare_branches",
+  "mcp__plugin_nudge-git_git__git_search_history",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_read_files",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_search",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_diff",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_get_metadata",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_list_*",
+  "mcp__plugin_nudge-filesystem_filesystem__filesystem_preview_changes"
+  ```
+
+  Say what they mean: these tools run with no question in every mode, and the project's allow
+  rules take effect once the person trusts the folder. A tool that changes something, such as
+  `git_create_commit`, still goes to the classifier; a person who wants to allow one names it
+  themselves.
 - An existing project that has the bare rules of an older setup: offer to take them out, and
   keep the `Edit(<pattern>)` rules of the secret files.
 
@@ -157,6 +185,12 @@ Sources:
   https://code.claude.com/docs/en/mcp and https://code.claude.com/docs/en/plugins/manifest-reference
 - Deny rules ("A bare tool name like `Bash` removes the tool from Claude's context entirely"):
   https://code.claude.com/docs/en/permissions
+- MCP allow rules ("`mcp__github__get_*` matches its `get_` tools"; no wildcard in the server
+  name), read on 2026-12-23: https://code.claude.com/docs/en/permissions
+- Auto mode ("Actions matching your allow, ask, or deny rules resolve immediately apart from cases
+  such as these"; the classifier sees the `CLAUDE.md` content), read on 2026-12-23:
+  https://code.claude.com/docs/en/permission-modes. Tested the same day with Claude Code 2.1.357: a
+  call that an `autoMode.hard_deny` rule blocked ran once the `git_get_*` rule was there
 - `AGENTS.md` and `CLAUDE.md` ("An `AGENTS.md` and a `CLAUDE.md` ... Your `CLAUDE.md` files
   only"): https://code.claude.com/docs/en/memory, section "AGENTS.md"
 - Settings files and trust: https://code.claude.com/docs/en/settings

@@ -131,7 +131,8 @@ Skip one only when the person says so.
      use its tools ([references/tools.md](references/tools.md), "Instruction lines"). The
      agent's own tools stay: they serve images, PDFs, notebooks and the agent's own folders,
      and a block also breaks pipes and builds. Block them only when the person asks, with the
-     costs that the section of the tool gives.
+     costs that the section of the tool gives. For Claude Code, offer the allow rules of the
+     servers' read-only tools too, as a choice.
   The steps of each tool are in [references/tools.md](references/tools.md); they include the
   command that installs each plugin, for example `/plugin install nudge-git@nudge` in Claude
   Code. Each plugin starts its server by name, so the binary must be on the `PATH` that the
