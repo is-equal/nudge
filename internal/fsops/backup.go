@@ -1,6 +1,7 @@
 package fsops
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -385,6 +387,8 @@ func within(l loc, only []loc) bool {
 // not leave the rest undone. It first restores what existed, and only when all of that worked it
 // removes what the backup records as absent and trims what a restored directory holds extra.
 // Because of that order, a failed restore of a moved directory never deletes its new copy.
+// An entry that already is as the backup holds it counts as restored and is not written, so a file
+// in a folder without write permission, which no change could touch either, is no failure.
 func (f *server) restoreEntries(items []restorable) (restored, deleted int, errs []*contract.Error) {
 	w := diskWorld{}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -394,6 +398,7 @@ func (f *server) restoreEntries(items []restorable) (restored, deleted int, errs
 		}
 		return len(a.at.rel) < len(b.at.rel)
 	})
+	var recreated []restorable
 	for _, it := range items {
 		if !it.entry.Existed {
 			continue
@@ -403,9 +408,16 @@ func (f *server) restoreEntries(items []restorable) (restored, deleted int, errs
 			errs = append(errs, e)
 			continue
 		}
+		if asSaved(it) {
+			restored++
+			continue
+		}
 		switch it.entry.Type {
 		case "dir":
-			err = f.restoreDir(it.at)
+			var created bool
+			if created, err = f.restoreDir(it.at); created {
+				recreated = append(recreated, it)
+			}
 		case "symlink":
 			err = w.symlink(it.entry.Target, it.at)
 		default:
@@ -420,7 +432,7 @@ func (f *server) restoreEntries(items []restorable) (restored, deleted int, errs
 	if len(errs) > 0 {
 		return restored, 0, errs
 	}
-	f.trimExtras(items)
+	errs = f.trimExtras(items)
 	for _, it := range items {
 		if it.entry.Existed {
 			continue
@@ -431,7 +443,49 @@ func (f *server) restoreEntries(items []restorable) (restored, deleted int, errs
 		}
 		deleted++
 	}
+	// Last and deepest first, because a folder without write permission takes no entry any more.
+	for _, it := range slices.Backward(recreated) {
+		if err := restoreDirMode(it); err != nil {
+			errs = append(errs, fsError(err, f.display(it.at)))
+		}
+	}
 	return restored, deleted, errs
+}
+
+// restoreDirMode gives a folder that the restore made again the permission bits it had. The setgid
+// bit that it took from its parent stays.
+func restoreDirMode(it restorable) error {
+	st, err := it.at.root.Lstat(it.at.rel)
+	if err != nil {
+		return err
+	}
+	want := fs.FileMode(it.entry.Mode) & fs.ModePerm
+	if want == 0 || st.Mode().Perm() == want {
+		return nil
+	}
+	return it.at.root.Chmod(it.at.rel, want|st.Mode()&fs.ModeSetgid)
+}
+
+// asSaved reports whether a file or a symlink on the disk is exactly the entry of the backup: the
+// kind, the content or the target, and the permission bits of a file.
+func asSaved(it restorable) bool {
+	w := diskWorld{}
+	st, err := w.stat(it.at)
+	if err != nil {
+		return false
+	}
+	switch {
+	case it.entry.Type == "file" && st.kind == kindFile:
+		if st.size != int64(len(it.data)) || st.mode.Perm() != fs.FileMode(it.entry.Mode)&fs.ModePerm {
+			return false
+		}
+		data, err := w.read(it.at)
+		return err == nil && bytes.Equal(data, it.data)
+	case it.entry.Type == "symlink" && st.kind == kindSymlink:
+		target, err := w.readlink(it.at)
+		return err == nil && target == it.entry.Target
+	}
+	return false
 }
 
 func restoreRank(e backupEntry) int {
@@ -444,14 +498,19 @@ func restoreRank(e backupEntry) int {
 	return 1
 }
 
-func (f *server) restoreDir(at loc) error {
+// restoreDir makes the folder when it is missing or something else took its place.
+func (f *server) restoreDir(at loc) (created bool, err error) {
 	w := diskWorld{}
-	if st, err := w.stat(at); err == nil && st.kind != kindDir {
+	if st, err := w.stat(at); err == nil {
+		if st.kind == kindDir {
+			return false, nil
+		}
 		if err := w.removeAll(at); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return w.mkdirAll(at)
+	err = w.mkdirAll(at)
+	return err == nil, err
 }
 
 func (f *server) restoreFile(it restorable) error {
@@ -465,7 +524,7 @@ func (f *server) restoreFile(it restorable) error {
 }
 
 // trimExtras removes what a restored directory holds and the backup does not list.
-func (f *server) trimExtras(items []restorable) {
+func (f *server) trimExtras(items []restorable) (errs []*contract.Error) {
 	w := diskWorld{}
 	listed := map[string]bool{}
 	for _, it := range items {
@@ -479,14 +538,18 @@ func (f *server) trimExtras(items []restorable) {
 		}
 		names, err := w.readdir(it.at)
 		if err != nil {
+			errs = append(errs, fsError(err, f.display(it.at)))
 			continue
 		}
 		for _, name := range names {
 			if c := it.at.child(name); !listed[c.key()] {
-				_ = w.removeAll(c)
+				if err := w.removeAll(c); err != nil {
+					errs = append(errs, fsError(err, f.display(c)))
+				}
 			}
 		}
 	}
+	return errs
 }
 
 // restoreDeletesTree returns the first directory with content that the restore would delete and

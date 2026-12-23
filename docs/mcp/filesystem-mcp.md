@@ -144,6 +144,11 @@ backup at once and returns no `backup_id`. Every other call keeps its backup, ev
 changes failed, because a failed change (a recursive delete, a copy) can have changed part of the
 project before it failed. Retention cleans those up. A failed rollback keeps the backup too.
 
+A rollback and a restore write only what differs from the backup in kind, content or permission bits. A
+file that is still as it was saved needs no write, so a change that failed for lack of write permission
+does not make the rollback fail. A folder that they make again gets its permission bits back, and an entry
+that cannot be removed or put back is reported as a failure.
+
 Backups are short-lived on purpose. Git covers the older history. The backup covers what git does
 not: untracked and ignored files, and the states between two commits, for a day. There is no tool
 to make a backup by hand; every apply makes its own.

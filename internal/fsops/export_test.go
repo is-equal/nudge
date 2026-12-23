@@ -67,3 +67,25 @@ func RegisterForTest(s *contract.Server, opts Options) (func(label string, paths
 
 // SensitiveIn reports whether p, below the home folder home, is a path the person allows by name.
 var SensitiveIn = sensitiveIn
+
+// RollbackForTest saves a backup of path, runs between, and then rolls the call back as an apply
+// does after a failed change. No tool call can make a folder lose its write permission half way.
+func RollbackForTest(s *contract.Server, path string, between func()) (res contract.Result, rolledBack bool, backupID string, err error) {
+	f, err := register(s, Options{})
+	if err != nil {
+		return res, false, "", err
+	}
+	l, e := f.locate(nil, path)
+	if e != nil {
+		return res, false, "", e
+	}
+	m, e := f.snapshot([]loc{l}, "", "")
+	if e != nil {
+		return res, false, "", e
+	}
+	a := &application{f: f, ac: writing(nil), mode: contract.AllOrNothing, data: applyData{BackupID: m.ID, Results: make([]applyResult, 1)}}
+	a.record(0, contract.Errorf(contract.PermissionDenied, "the change failed"))
+	between()
+	res = a.rollback(m, 0)
+	return res, a.data.RolledBack, a.data.BackupID, nil
+}
