@@ -27,7 +27,9 @@ Run it from the repository root. It checks Markdown links and images, bare paths
 files, #anchors, and quoted section names (a path, then 'section "Name"'). It reads the files
 that git tracks or does not ignore. It lists every broken reference as FILE:LINE: REFERENCE:
 PROBLEM and keeps no exception: the agent judges each one, because an example path, a page
-planned on purpose or a file that must never change is not a defect.
+planned on purpose or a file that must never change is not a defect. In CI, leave files with
+example paths or test data out with --exclude-path. Code blocks of .md and .mdx files are not
+checked, and neither are the links of an .mdx file, because a site resolves them as routes.
 Exit code 1 means at least one broken reference.
 
 ` + docsFlagHelp + `  --roots DIR  a folder where a bare path like area/page.md is also looked up
@@ -38,8 +40,8 @@ Exit code 1 means at least one broken reference.
                a word between a path and a quoted section name, in the languages of the docs
                (default: section)
   --exclude-path GLOB
-               files whose references are not checked, in gitignore style, such as applied
-               database migrations that must never change; they still count as targets
+               files whose references are not checked, in gitignore style, such as tests with
+               example paths or applied database migrations; they still count as targets
 The last four can be given more than once, or with values separated by commas.
 `
 
@@ -268,6 +270,34 @@ func (c *linkChecker) barePaths(line, base string, n int) []finding {
 	return out
 }
 
+// openFence matches the line that opens a fenced code block, also in a quote or a list item. After
+// a backtick fence the rest of the line has no backtick, else it is inline code.
+var openFence = regexp.MustCompile("^(?:\\s|>|[-*+]\\s|\\d+[.)]\\s)*(`{3,}[^`]*|~{3,}.*)$")
+
+// fencedLines returns the lines of an MDX file that are inside fenced code blocks, counted from 1.
+// A CommonMark parser is wrong there: it reads a fence right after a JSX tag as HTML, and indented
+// JSX as an indented code block, which MDX does not have.
+func fencedLines(src string) map[int]bool {
+	code := map[int]bool{}
+	fence := ""
+	for i, line := range strings.Split(src, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if fence == "" {
+			if m := openFence.FindStringSubmatch(line); m != nil {
+				fence = m[1][:len(m[1])-len(strings.TrimLeft(m[1], m[1][:1]))]
+			}
+			continue
+		}
+		mark := strings.TrimSpace(strings.TrimLeft(line, " \t>"))
+		if len(mark) >= len(fence) && strings.Trim(mark, fence[:1]) == "" {
+			fence = ""
+			continue
+		}
+		code[i+1] = true
+	}
+	return code
+}
+
 // checkFile returns the broken references of one file, by line.
 func (c *linkChecker) checkFile(file string) []finding {
 	src, err := readText(file)
@@ -276,6 +306,9 @@ func (c *linkChecker) checkFile(file string) []finding {
 	}
 	isMD := strings.HasSuffix(file, ".md")
 	var code map[int]bool
+	if strings.HasSuffix(file, ".mdx") {
+		code = fencedLines(string(src))
+	}
 	if isMD {
 		if _, ok := c.pages[file]; !ok {
 			c.pages[file] = parsePage(src)

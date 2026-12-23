@@ -33,6 +33,12 @@ func TestCheckLinksReportsEachBrokenReference(t *testing.T) {
 			lines("docs/index.md:1: guide.md#fake: missing anchor")},
 		{"links and paths inside code blocks are not checked",
 			map[string]string{"docs/index.md": "```\n[a](gone.md) docs/gone.md\n```\n\n    docs/gone2.md\n\n`[b](gone3.md)`\n"}, nil, 0, ""},
+		{"fences of an MDX page are not checked, also right after a JSX tag or in a list; the text and indented JSX are",
+			map[string]string{"site/a.mdx": "<Equal>\n```bash\ncat notes.md\n~~~\n```\n</Equal>\n\nSee gone1.md\n\n- item\n  ~~~~md\n  ```\n  in.md\n  ~~~~\n\n<Tabs>\n\n    gone2.md\n\n</Tabs>\n" +
+				"\n```x``` gone3.md\n"}, nil, 1,
+			lines("site/a.mdx:8: gone1.md: missing path", "site/a.mdx:18: gone2.md: missing path", "site/a.mdx:22: gone3.md: missing path")},
+		{"a link of an MDX page is a route of the site and not a file",
+			map[string]string{"site/a.mdx": "[a](/reference/run/) [b](../gone.md) [c](#nope)\n"}, nil, 0, ""},
 		{"a missing image, a reference link and its definition are broken; web links are not",
 			map[string]string{"docs/index.md": "![a](img/a.svg) [b](https://x.org/a.md) [c](mailto:a@b.c)\n\n[d][r]\n\n[r]: gone.md\n"}, nil, 1,
 			lines("docs/index.md:1: img/a.svg: missing file", "docs/index.md:3: gone.md: missing file", "docs/index.md:5: gone.md: missing path")},

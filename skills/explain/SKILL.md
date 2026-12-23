@@ -85,7 +85,8 @@ docs: an accepted proposal moves into the docs in their own format.
 1. For a change in the repository, fix every broken reference that `nudge explain check-links` lists. A
    reference that is not a link to fix (an example path, a page planned on purpose, or a
    reference in a file that must never change, such as an applied migration) stays: name each
-   one and its reason in the report.
+   one and its reason in the report. In CI, leave files with test data or example paths out with
+   `--exclude-path GLOB`, for example `--exclude-path '*.test.mjs'`.
 2. `nudge explain check-svg` reports no `FILE` problem for the SVGs you changed, and you looked at their
    PNGs.
 3. For a big change (a new area page, a split, a rename across pages), ask a new agent for an
