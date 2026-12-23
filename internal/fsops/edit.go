@@ -37,6 +37,20 @@ func applyEdits(text string, edits []edit, limit int64) (string, *contract.Error
 	return text, nil
 }
 
+// appendText adds content at the end of text, on a line of its own: a text that does not end with a
+// line end gets one first. In a file with CRLF line ends the added lines have them too.
+func appendText(text, content string) string {
+	end := "\n"
+	if strings.Contains(text, "\r\n") {
+		end = "\r\n"
+		content = strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\n", "\r\n")
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += end
+	}
+	return text + content
+}
+
 // closest says where the text most like old_text is, so the agent reads those lines again
 // instead of the whole file. It gives line numbers and never the lines, because an error holds
 // no file content. Each line of old_text votes for the place where the same line, with its

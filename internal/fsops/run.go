@@ -51,6 +51,8 @@ func (r *runner) run(p planned) (outcome, *contract.Error) {
 		return r.write(p)
 	case "edit":
 		return r.rewrite(p, func(text string) (string, *contract.Error) { return applyEdits(text, p.c.Edits, r.f.opts.MaxFileBytes) })
+	case "append":
+		return r.rewrite(p, func(text string) (string, *contract.Error) { return appendText(text, *p.c.Content), nil })
 	case "patch":
 		return r.rewrite(p, func(text string) (string, *contract.Error) {
 			out, warnings, e := applyPatch(text, p.c.Patch)
@@ -144,7 +146,11 @@ func (r *runner) rewrite(p planned, transform func(string) (string, *contract.Er
 	case e != nil:
 		return outcome{}, e
 	case !exists:
-		return outcome{}, contract.Errorf(contract.ResourceNotFound, "the file does not exist").On(r.target(p))
+		msg := "the file does not exist"
+		if p.c.Op == "append" {
+			msg += "; create it with op write"
+		}
+		return outcome{}, contract.Errorf(contract.ResourceNotFound, "%s", msg).On(r.target(p))
 	}
 	if e := r.requireFile(p.at, st); e != nil {
 		return outcome{}, e
@@ -157,7 +163,11 @@ func (r *runner) rewrite(p planned, transform func(string) (string, *contract.Er
 		return outcome{}, contract.Errorf(contract.UnsupportedContent, "the file is binary or not UTF-8, so it cannot be edited as text").On(r.target(p))
 	}
 	if r.f.wasApplied(p, sha(old)) {
-		return outcome{change: "unchanged", note: alreadyNote, before: old, after: old, isText: true, shaBefore: sha(old), shaAfter: sha(old)}, nil
+		note := alreadyNote
+		if p.c.Op == "append" {
+			note = appendedNote
+		}
+		return outcome{change: "unchanged", note: note, before: old, after: old, isText: true, shaBefore: sha(old), shaAfter: sha(old)}, nil
 	}
 	text, e := transform(string(old))
 	if e != nil {

@@ -111,6 +111,7 @@ func (a *application) run(ctx context.Context) contract.Result {
 	r := &runner{f: a.f, w: diskWorld{}}
 	done := 0
 	var applied []int
+	final := map[string]string{} // the last hash of each file in this call
 	for i, p := range a.plan {
 		e := a.failed[i]
 		var out outcome
@@ -129,13 +130,22 @@ func (a *application) run(ctx context.Context) contract.Result {
 			continue
 		}
 		done++
+		if out.shaAfter != "" {
+			at := p.at
+			if p.hasTo() {
+				at = p.to
+			}
+			final[at.key()] = out.shaAfter
+		}
 		if out.change == "modified" {
 			applied = append(applied, i)
 		}
 		a.data.Results[i].Success, a.data.Results[i].Change, a.data.Results[i].SHA256After, a.data.Results[i].Note = true, out.change, out.shaAfter, out.note
 	}
 	for _, i := range applied {
-		a.f.recordApplied(a.plan[i], a.data.Results[i].SHA256After)
+		// The file as the whole call left it: a later change of the same call may have moved it on,
+		// and a retry of the call finds that state.
+		a.f.recordApplied(appliedKey(a.plan[i]), final[a.plan[i].at.key()])
 	}
 	a.warnings = r.warnings
 	res := contract.Result{Summary: fmt.Sprintf("%d of %d changes applied", done, len(a.plan)), Errors: a.errs}

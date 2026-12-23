@@ -22,17 +22,18 @@ type applyIn struct {
 
 const changeHelp = "Each change is an object with op and path, plus only the fields of its op. " +
 	"write: content, must_not_exist, expected_sha256. edit: edits (old_text, new_text, replace_all) and expected_sha256. " +
+	"append: content, added at the end of a file that exists, on a line of its own; use it instead of >>. " +
 	"patch: a unified diff for one file, and expected_sha256. mkdir: nothing more. move: to, overwrite. copy: to, overwrite, recursive. delete: recursive. " +
 	"expected_sha256 is the sha256 that filesystem_read_files gave for the file. " +
 	"A write onto a file that exists needs expected_sha256 (read the file first), or must_not_exist to create only a new file; a write that creates a new file needs none. " +
-	"edit and patch need no hash: an edit without it still works after someone else changed another part of the file. " +
+	"edit, append and patch need no hash: an edit without it still works after someone else changed another part of the file. " +
 	"With a hash, a file that changed since you read it fails with CONCURRENT_MODIFICATION. " +
 	"A change whose result is already in the file, for example when you retry after a lost response, is reported as unchanged with a note and is not an error."
 
 func (f *server) addChangeTools() {
 	rules := []contract.Rule{
 		contract.At("changes", contract.MinItems(1)),
-		contract.At("changes.[].op", contract.Enum("write", "edit", "patch", "mkdir", "move", "copy", "delete")),
+		contract.At("changes.[].op", contract.Enum("write", "edit", "append", "patch", "mkdir", "move", "copy", "delete")),
 		contract.At("changes.[].path", contract.Length(1, 4096)),
 		contract.At("changes.[].to", contract.Length(1, 4096)),
 		contract.At("changes.[].expected_sha256", contract.Pattern(`^[a-f0-9]{64}$`)),
@@ -54,7 +55,7 @@ func (f *server) addChangeTools() {
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_apply_changes",
 		Title: "Apply changes",
-		Description: "Change the project's files: write, edit, patch, create directories, move, copy and delete; use it instead of sed -i, shell redirection or your agent tool's own edit tools. " + changeHelp +
+		Description: "Change the project's files: write, edit, append, patch, create directories, move, copy and delete; use it instead of sed -i, shell redirection or your agent tool's own edit tools. " + changeHelp +
 			"\n\nBefore the first change it saves a backup of every path it may touch and returns backup_id; filesystem_restore_backup undoes the call. " +
 			"With mode all_or_nothing (default), a failed change rolls back the earlier ones. With independent, every change runs and each has its own result. " +
 			"An edit needs old_text to occur exactly once. Deleting a directory with its content is refused unless the person started the server with that permission.",

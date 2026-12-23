@@ -10,13 +10,14 @@ import (
 )
 
 // A call whose response was lost is often sent again. A write whose content is already in the
-// file reports "unchanged", because the end state is what was asked. An edit or a patch reports
+// file reports "unchanged", because the end state is what was asked. An edit, an append or a patch reports
 // "unchanged" only when the server itself applied that same change before and the file is still
 // exactly what that change produced. A guess from the text could hide the change of another
-// writer, so the server keeps a small record of each edit and patch that it applied.
+// writer, so the server keeps a small record of each one that it applied.
 
 const (
 	alreadyNote       = "the file already has the content this change would produce, so nothing was changed; the change was probably applied before"
+	appendedNote      = "this same text was appended before and the file has not changed since, so nothing was changed; to add it once more on purpose, pass the current sha256 of the file as expected_sha256"
 	maxAppliedRecords = 1000
 )
 
@@ -41,25 +42,31 @@ func (f *server) appliedDir(create bool) (string, bool) {
 // wasApplied tells whether this server applied this same change and left the file with the hash
 // current. It never creates the state directory.
 func (f *server) wasApplied(p planned, current string) bool {
-	if p.c.Op != "edit" && p.c.Op != "patch" {
+	if p.c.Op != "edit" && p.c.Op != "append" && p.c.Op != "patch" {
 		return false
 	}
-	dir, ok := f.appliedDir(false)
-	if !ok {
-		return false
-	}
-	after, err := os.ReadFile(filepath.Join(dir, appliedKey(p)))
-	return err == nil && bytes.Equal(after, []byte(current))
+	after, ok := f.appliedRecord(appliedKey(p))
+	return ok && after == current
 }
 
-// recordApplied saves the hash that an applied edit or patch left, and prunes the records with
+func (f *server) appliedRecord(key string) (string, bool) {
+	dir, ok := f.appliedDir(false)
+	if !ok {
+		return "", false
+	}
+	body, err := os.ReadFile(filepath.Join(dir, key))
+	return string(body), err == nil
+}
+
+// recordApplied saves a record of an applied change: the hash that its call left the file
+// with. It prunes the records with
 // the backups: those older than --backup-max-age, then the oldest beyond a fixed count.
-func (f *server) recordApplied(p planned, shaAfter string) {
+func (f *server) recordApplied(key, value string) {
 	dir, ok := f.appliedDir(true)
 	if !ok {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(dir, appliedKey(p)), []byte(shaAfter), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, key), []byte(value), 0o600)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return

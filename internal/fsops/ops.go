@@ -13,11 +13,11 @@ import (
 
 // change is one operation of a batch. Only the fields of its op may be set.
 type change struct {
-	Op             string  `json:"op" jsonschema:"operation: write, edit, patch, mkdir, move, copy or delete"`
+	Op             string  `json:"op" jsonschema:"operation: write, edit, append, patch, mkdir, move, copy or delete"`
 	Path           string  `json:"path" jsonschema:"file or directory the operation acts on"`
-	Content        *string `json:"content,omitempty" jsonschema:"write: the whole new content of the file"`
+	Content        *string `json:"content,omitempty" jsonschema:"write: the whole new content of the file; append: the text to add at the end"`
 	MustNotExist   bool    `json:"must_not_exist,omitempty" jsonschema:"write: create a new file only; fail if the file already exists"`
-	ExpectedSHA256 string  `json:"expected_sha256,omitempty" jsonschema:"sha256 of the file as you read it; the change fails if the file differs. Required for a write onto a file that exists; optional for edit and patch"`
+	ExpectedSHA256 string  `json:"expected_sha256,omitempty" jsonschema:"sha256 of the file as you read it; the change fails if the file differs. Required for a write onto a file that exists; an edit, a patch and an append work without it"`
 	Edits          []edit  `json:"edits,omitempty" jsonschema:"edit: replacements applied in order"`
 	Patch          string  `json:"patch,omitempty" jsonschema:"patch: unified diff for this one file; the file headers are ignored"`
 	To             string  `json:"to,omitempty" jsonschema:"move, copy: the destination path"`
@@ -34,6 +34,7 @@ type edit struct {
 var opFields = map[string][]string{
 	"write":  {"content", "must_not_exist", "expected_sha256"},
 	"edit":   {"edits", "expected_sha256"},
+	"append": {"content", "expected_sha256"},
 	"patch":  {"patch", "expected_sha256"},
 	"mkdir":  {},
 	"move":   {"to", "overwrite"},
@@ -143,9 +144,11 @@ func (f *server) requireFields(c change) *contract.Error {
 	switch {
 	case c.Path == "":
 		return missing("path")
-	case c.Op == "write" && c.Content == nil:
+	case (c.Op == "write" || c.Op == "append") && c.Content == nil:
 		return missing("content")
-	case c.Op == "write" && int64(len(*c.Content)) > f.opts.MaxFileBytes:
+	case c.Op == "append" && *c.Content == "":
+		return contract.Errorf(contract.InvalidArgument, "the content to append is empty")
+	case c.Content != nil && int64(len(*c.Content)) > f.opts.MaxFileBytes:
 		return limited(fmt.Sprintf("content has %d bytes", len(*c.Content)), f.fileLimit(), "--max-file-bytes", "write less in one change, or split the content over several files")
 	case c.Op == "edit" && len(c.Edits) == 0:
 		return missing("edits")
@@ -279,8 +282,8 @@ func (f *server) checkProof(p planned) *contract.Error {
 		return nil
 	}
 	advice := "read it again and redo the change"
-	if p.c.Op == "edit" {
-		advice += ", or send this edit without expected_sha256, which it does not need"
+	if p.c.Op == "edit" || p.c.Op == "append" {
+		advice += fmt.Sprintf(", or send this %s without expected_sha256, which it does not need", p.c.Op)
 	}
 	return contract.Errorf(contract.ConcurrentModification,
 		"the file changed since you read it (expected sha256 %.12s, found %.12s); %s", p.c.ExpectedSHA256, state, advice).On(f.display(p.at))
@@ -288,7 +291,7 @@ func (f *server) checkProof(p planned) *contract.Error {
 
 // requireProofToOverwrite refuses a write onto a file that exists when the agent did not give the
 // hash it read, because the write would replace content that the agent never saw. An edit or a
-// patch needs no hash, since its old text proves what the agent saw.
+// patch needs no hash, since its old text proves what the agent saw, and an append replaces nothing.
 func (f *server) requireProofToOverwrite(p planned) *contract.Error {
 	if p.c.Op != "write" || p.c.MustNotExist {
 		return nil

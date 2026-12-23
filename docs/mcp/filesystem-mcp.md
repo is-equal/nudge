@@ -23,7 +23,7 @@ lowest server version that the plugin needs, and an older server warns once
 | `filesystem_diff` | read | Compares two files or two directories. |
 | `filesystem_preview_changes` | read | Shows what a list of changes would do and returns a `state_token`. |
 | `filesystem_list_backups` | read | Lists the saved backups, newest first. |
-| `filesystem_apply_changes` | destructive | Writes, edits, patches, creates directories, moves, copies and deletes. |
+| `filesystem_apply_changes` | destructive | Writes, edits, appends, patches, creates directories, moves, copies and deletes. |
 | `filesystem_restore_backup` | destructive | Puts files back as a backup saved them. |
 
 With `--profile read` the server offers only the seven read tools.
@@ -91,19 +91,22 @@ prefix of a regex) is looked up with `bytes.Index` first, so a file without it c
 A `write` onto a file that exists needs `expected_sha256`, so the agent cannot replace content it
 never read. Without it the call fails with `INVALID_ARGUMENT`, and the message says to read the file
 first or to set `must_not_exist`. A `write` that creates a new file needs no hash. `edit` and
-`patch` keep the hash optional, because their old text proves what the agent saw.
+`patch` keep the hash optional, because their old text proves what the agent saw, and so does
+`append`, which replaces nothing. Without the hash, they still work after another writer changed
+another part of the file. An `old_text` that is not in the file fails with `CONTENT_MISMATCH`.
 
 A change that is already in the file is `unchanged`, with a `note`, and not an error:
 
 - A `write` whose content equals the file. The end state is what was asked.
-- An `edit` or a `patch` that this server applied before, when the same change arrives again and
-  the file still has exactly the hash that change produced. After each successful apply the server
+- An `edit`, an `append` or a `patch` that this server applied before, when the same change arrives
+  again and the file still has exactly the hash that its call left. After each successful apply the server
   records, in the project state, the key of the change (the file, the `expected_sha256` given and
-  the change itself) and the hash after it. The records are pruned with the backups, by
+  the change itself) and the hash of the file at the end of the call. The records are pruned with the backups, by
   `--backup-max-age` (24 hours by default) and a count. The server never guesses from the text, so a change of another
   writer is never taken for the agent's own: that edit fails.
 
-A retry after a lost response is so safe.
+A retry after a lost response is so safe, also for a call with several changes of one file. To append
+the same text twice on purpose, pass the current sha256 of the file with the second one.
 
 Each change is an object with `op` and `path`:
 
@@ -111,6 +114,7 @@ Each change is an object with `op` and `path`:
 |---|---|
 | `write` | `content`, `must_not_exist`, `expected_sha256` |
 | `edit` | `edits` (each `old_text`, `new_text`, `replace_all`), `expected_sha256`. Without `replace_all`, `old_text` must occur exactly once. |
+| `append` | `content`, `expected_sha256`. The file must exist. The text goes at the end, on a line of its own: a file that does not end with a line end gets one first, and a CRLF file gets CRLF. To put text in the middle, use `edit` with the line before it as `old_text`. |
 | `patch` | A unified diff for one file, `expected_sha256` |
 | `mkdir` | None |
 | `move` | `to`, `overwrite` |
