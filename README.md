@@ -13,18 +13,14 @@ works with any agent that reads `AGENTS.md` and Agent Skills.
 
 ## Install
 
-| Tool | Command | Tested |
+| Tool | From GitHub | From a local clone |
 |---|---|---|
-| Claude Code | a local directory marketplace with a clone of the kit, in a project | yes |
-| Claude Code | `/plugin marketplace add is-equal/nudge`, then `/plugin install nudge@nudge` | not yet, because the repository is not published |
-| OpenAI Codex | a local marketplace with a clone of the kit | yes; needs the Agent Plugins schema 1.0.0 |
-| OpenAI Codex | `codex plugin marketplace add is-equal/nudge` | not yet |
-| Antigravity | `agy plugin install <path of a local clone>` | yes |
-| Antigravity | `agy plugin install https://github.com/is-equal/nudge` | not yet |
+| Claude Code | `/plugin marketplace add is-equal/nudge`, then `/plugin install nudge@nudge` | a local directory marketplace, in a project |
+| OpenAI Codex | `codex plugin marketplace add is-equal/nudge`, then `codex plugin add nudge@nudge` | a local marketplace |
+| Antigravity | `agy plugin install https://github.com/is-equal/nudge` | `agy plugin install <path of the clone>` |
 
-The tests installed the plugin from a local copy, because the repository is not on GitHub
-yet. Other agent tools get support when someone uses them, from each tool's official
-docs.
+Codex needs the Agent Plugins schema 1.0.0. Other agent tools get support when someone uses
+them, from each tool's official docs.
 
 The plugin carries only the skills. The rules and the `AGENTS.md` template are copied into each
 project, because Claude Code and Codex plugins cannot carry rules, and a rule in the project
