@@ -1,0 +1,94 @@
+---
+title: "The four skills"
+description: "What each skill reads, what it asks and what it writes. None of them writes to the project without your OK."
+---
+
+A skill is a page of instructions that the agent opens when a task needs it. In Claude Code, type its name, such as `/nudge:doctor`. In Codex and Antigravity, ask for it in your own words.
+
+| Skill | Use it |
+|---|---|
+| `setup` | In a project without nudge, or to add or remove an agent tool |
+| `update` | After the plugin updates, or when doctor finds a difference |
+| `doctor` | Before a commit that changes the agent files |
+| `explain` | To understand a plan, a change or a part of the project, or to write a doc |
+
+The skills call the `nudge` program for the parts that must give the same answer each time. You can run the same commands yourself.
+
+## setup
+
+Setup asks for the facts that it did not find, such as the commit style. It also asks for five choices:
+
+1. Which agent tools the project uses.
+2. If the project declares the plugin, so each person on the team is offered it.
+3. Which [MCP servers](/mcp/) to use, and at which level.
+4. If it protects [secret files](/mcp/secret-files/).
+5. If it records security values, such as the deadline to fix a vulnerability.
+
+You can run setup again. It does only the steps that are missing. It keeps the content of an `AGENTS.md` or `CLAUDE.md` that you already have, and adds the kit around it.
+
+## update
+
+The kit owns two kinds of text in your project: the [generic rules](/guide/rules/) and a few marked blocks in the instruction file. The update makes them equal to the installed kit. It does not change any other line.
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+@@ -8,7 +8,7 @@
+-Keep the coverage above 90%.
++There is no coverage target. Coverage shows which code ran, not which rule is safe.
+```
+
+The agent explains each change in plain words. If you wrote a line of your own in a kit rule, the update would remove it, so the agent first offers to move it to a rule of the project.
+
+You can also run it without the agent. `KIT` is the folder of the plugin, or a clone of the repository. Put it in `NUDGE_KIT` to leave out `--kit`:
+
+```bash
+nudge sync --check --kit KIT
+nudge sync --apply --kit KIT
+```
+
+`--check` writes nothing, and exits with 1 when something differs. `--apply` writes at once, so commit first.
+
+## doctor
+
+Doctor compares the agent files with the kit and with what your agent tools need. It finds a missing rule, a changed block, a broken link and a deny rule that is missing for a secret file.
+
+```terminal
+$ nudge doctor ai
+ok     CLAUDE.md: kit block when-to-ask v1
+warn   .claude/rules/dependencies.md: the kit rule is not in the project; run the update skill
+error  CLAUDE.md: broken link .claude/rules/dependencies.md
+3 errors, 2 warnings
+```
+
+It proposes each fix as a diff. The answer above is shortened.
+
+To run it in CI, install the program there and give it a clone of the kit:
+
+```bash
+git clone --depth 1 https://github.com/is-equal/nudge /tmp/nudge
+nudge doctor ai --kit /tmp/nudge
+```
+
+It exits with 1 on an error, and with 0 when there are only warnings. Doctor reads the agent files only. It does not review your code, docs or tests.
+
+## explain
+
+Explain shows a diagram first, goes from the whole to the detail, and keeps the text short. It reads the code or the source behind each statement before it writes it.
+
+The result goes where you want: an answer in the chat, a page, slides or the docs of the project. In the docs, it follows the format that they already have.
+
+Three commands check a doc. They write nothing:
+
+| Command | What it finds |
+|---|---|
+| `nudge explain check-links` | Links to a file or a title that does not exist |
+| `nudge explain check-svg` | Problems in an SVG diagram written by hand |
+| `nudge explain check-split` | A table row or a list item that was lost when a page was divided |
+
+```terminal
+$ nudge explain check-links
+docs/README.md:3: prices.md: missing file
+docs/README.md:3: pay.md#cards: missing anchor
+```

@@ -1,0 +1,154 @@
+---
+/**
+ * The rule files of a project as blocks on one line. Two of them left their place, and the update puts them back.
+ * The motion plays once. The HTML has the end of it, so nothing is lost without JavaScript or with reduced motion.
+ */
+interface Props {
+  title: string
+  note: string
+  same: string
+  differs: string
+  missing: string
+  again: string
+}
+
+const { title, note, same, differs, missing, again } = Astro.props
+const files: { name: string; problem?: string }[] = [
+  { name: 'principles.md' },
+  { name: 'writing.md' },
+  { name: 'testing.md', problem: differs },
+  { name: 'security.md' },
+  { name: 'dependencies.md', problem: missing },
+  { name: 'agent-instructions.md' },
+]
+---
+
+<nudge-drift class="m-0 block min-w-0 border-(length:--nudge-border-home) border-line bg-code text-ink shadow-large">
+  <p class="m-0 flex flex-wrap justify-between gap-x-4 border-b-(length:--nudge-border-home) border-line px-4 py-2 text-note">
+    <span class="font-mono font-semibold">{title}</span>{' '}
+    <span>{note}</span>
+  </p>
+  <ul class="m-0 list-none p-4 pe-10 sm:pe-14">
+    {
+      files.map(({ name, problem }) => (
+        <li class:list={['file', { moved: problem }]}>
+          <span class="font-mono font-semibold">{name}</span>{' '}
+          <span class="state">
+            {problem && <span class="before" aria-hidden="true">{problem}</span>}
+            <span class="after">{same}</span>
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  <div class="runs"><div class="before"><slot name="before" /></div><div class="after"><slot name="after" /></div></div>
+  <p class="again m-0 border-t-(length:--nudge-border-home) border-line p-3" data-needs-script data-pagefind-ignore>
+    <button type="button" class="press min-h-11 cursor-pointer bg-surface px-4 text-base font-semibold text-ink">{again}</button>
+  </p>
+  <script is:inline>
+    {
+      const picture = document.currentScript.closest('nudge-drift')
+      let timer
+      const play = () => {
+        clearTimeout(timer)
+        picture.dataset.state = 'drifted'
+        timer = setTimeout(() => (picture.dataset.state = 'moving'), 1800)
+      }
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play()
+      picture.querySelector('.again button').addEventListener('click', play)
+    }
+  </script>
+</nudge-drift>
+
+<style>
+  .file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--spacing) * 3);
+    min-height: calc(var(--spacing) * 9);
+    margin: 0;
+    padding: calc(var(--spacing) * 1) calc(var(--spacing) * 1) calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+    border: 2px solid var(--nudge-line);
+    background: var(--nudge-surface);
+    font-size: var(--text-sm);
+    line-height: 1.25;
+  }
+  .file + .file {
+    margin-top: calc(var(--spacing) * 1.5);
+  }
+  /* Both states take the same place, so the block keeps its width. */
+  .state {
+    display: grid;
+    flex: none;
+    min-width: calc(var(--spacing) * 20);
+  }
+  .state > * {
+    grid-area: 1 / 1;
+    padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+    font-weight: 600;
+    text-align: center;
+  }
+  .state .after {
+    background: var(--nudge-done);
+    color: var(--nudge-on-done);
+  }
+  .state .before {
+    background: var(--nudge-fail);
+    color: var(--nudge-on-fail);
+  }
+  .before {
+    visibility: hidden;
+  }
+  [data-state='drifted'] .moved {
+    translate: calc(var(--spacing) * 6);
+  }
+  [data-state='drifted'] :is(.moved, .runs) .before {
+    visibility: visible;
+  }
+  [data-state='drifted'] :is(.moved, .runs) .after {
+    visibility: hidden;
+  }
+  [data-state='moving'] .moved {
+    transition: translate var(--nudge-move) ease-out;
+  }
+  [data-state='moving'] .moved:nth-child(5) {
+    transition-delay: 160ms;
+  }
+  @media (width >= 40rem) {
+    [data-state='drifted'] .moved {
+      translate: calc(var(--spacing) * 10);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .moved {
+      transition: none !important;
+    }
+  }
+  .runs {
+    display: grid;
+    margin: 0;
+  }
+  .runs > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .runs :global(.expressive-code) {
+    margin: 0;
+    --ec-codeFontSize: var(--text-sm);
+  }
+  @media (width < 50rem) {
+    .runs :global(.expressive-code) {
+      --ec-codePadInl: calc(var(--spacing) * 2);
+    }
+  }
+  .runs :global(.expressive-code pre) {
+    border-width: var(--nudge-border-home) 0 0 !important;
+    background: var(--sl-color-black) !important;
+  }
+  .runs > *,
+  .runs :global(:is(.expressive-code, .frame, pre)) {
+    height: 100%;
+  }
+</style>

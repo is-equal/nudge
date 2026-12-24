@@ -1,0 +1,61 @@
+---
+title: "Git: primeiro a prévia, depois a ação"
+description: "O `git-mcp` mostra os conflitos de um merge antes do merge e recusa as ações difíceis de desfazer."
+---
+
+## O conflito aparece antes do merge
+
+Uma prévia não muda nada no repositório:
+
+```json
+{
+  "summary": "Merge of sale would change 1 file(s), conflict in 1",
+  "data": {
+    "can_fast_forward": false,
+    "conflicts": ["src/price.js"]
+  }
+}
+```
+
+A resposta real também traz os commits, os arquivos e um `state_token`. O merge precisa desse token. Se o repositório mudou depois da prévia, o merge não começa. Um rebase e uma recuperação funcionam do mesmo jeito.
+
+## Algumas ações precisam de você
+
+Estas chamadas falham até você iniciar o servidor com `--allow-destructive`:
+
+- um push forçado;
+- o amend de um commit que já está no remoto;
+- o rebase de commits publicados;
+- apagar uma branch que não passou por merge;
+- mover a branch atual numa recuperação;
+- remover uma worktree com mudanças ou arquivos ignorados.
+
+## O seu git continua seu
+
+O servidor roda o git do seu computador, com as suas configurações. A sua assinatura e os seus hooks funcionam como no terminal, e nenhuma opção os desliga. Se a assinatura precisa da sua aprovação, a chamada espera por ela.
+
+## Dois agentes, um arquivo
+
+Com `patch`, `git_create_commit` faz commit só de algumas partes de um arquivo. Assim, dois agentes podem fazer commit cada um das suas mudanças no mesmo arquivo.
+
+## As ferramentas
+
+São 44: 18 de leitura e 26 de escrita.
+
+| Grupo | Exemplos |
+|---|---|
+| Estado e histórico | `git_get_status`, `git_get_log`, `git_get_diff`, `git_search_history` |
+| Branches e commits | `git_create_branch`, `git_stage_files`, `git_create_commit` |
+| Merge e rebase | `git_preview_merge`, `git_execute_merge`, `git_cherry_pick`, `git_revert` |
+| Conflitos | `git_get_conflicts`, `git_resolve_conflicts`, `git_abort_operation` |
+| Recuperação | `git_preview_recovery`, `git_execute_recovery` |
+| Remotos | `git_fetch`, `git_pull`, `git_push` |
+| Stashes, tags, worktrees | `git_save_stash`, `git_create_tag`, `git_add_worktree` |
+
+## O que ele não faz
+
+- Ele não impede um comando `git` no terminal.
+- Ele não abre pull requests. Use a ferramenta do seu serviço de git.
+- Ele não substitui as regras do seu remoto. Proteja a branch principal lá também.
+
+[Todas as ferramentas e opções, no repositório, em inglês](https://github.com/is-equal/nudge/blob/main/docs/mcp/git-mcp.md)

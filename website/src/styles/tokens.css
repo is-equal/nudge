@@ -1,0 +1,273 @@
+/*
+ * The design system. A component uses only these names, through the classes of Tailwind: a color
+ * such as bg-yellow, a space such as p-4 (4 x 4px), a text size such as text-note.
+ */
+@theme static {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+  --breakpoint-*: initial;
+
+  /* The same widths as Starlight. */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 50rem;
+  --breakpoint-xl: 72rem;
+
+  --container-page: 75rem;
+
+  --text-sm: 0.875rem;
+  --text-note: 0.9375rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-lead: 1.1875rem;
+  --text-title: clamp(1.875rem, 1.35rem + 2.3vw, 3.25rem);
+  --text-hero: clamp(2.75rem, 1.55rem + 5.4vw, 5.75rem);
+
+  --font-weight-black: 800;
+}
+
+/* The values of these colors change with the mode of the website, below. */
+@theme inline static {
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+
+  --color-page: var(--sl-color-black);
+  --color-ink: var(--sl-color-white);
+  --color-quiet: var(--sl-color-gray-3);
+  --color-line: var(--nudge-line);
+  --color-surface: var(--nudge-surface);
+  --color-code: var(--nudge-code);
+  --color-field: var(--nudge-field);
+  --color-on-field: var(--nudge-on-field);
+  --color-yellow: var(--nudge-yellow);
+  --color-orange: var(--nudge-orange);
+  --color-done: var(--nudge-done);
+  --color-on-done: var(--nudge-on-done);
+  --color-fail: var(--nudge-fail);
+  --color-on-fail: var(--nudge-on-fail);
+  --color-on-color: var(--nudge-on-color);
+
+  --radius-base: var(--nudge-radius);
+  --shadow-large: var(--nudge-shadow-large) var(--nudge-shadow-large) 0 var(--nudge-shadow);
+}
+
+/*
+ * A block that a person can press. The pointer lifts it, and the press moves it by the size of its
+ * shadow, so it looks pushed into the page.
+ */
+@utility press {
+  --lift: 2px;
+  --lifted: calc(var(--nudge-shadow-small) + var(--lift));
+  border: var(--nudge-border) solid var(--nudge-line);
+  border-radius: var(--nudge-radius);
+  box-shadow: var(--nudge-shadow-small) var(--nudge-shadow-small) 0 var(--nudge-shadow);
+  @media (hover: hover) {
+    &:hover {
+      translate: calc(-1 * var(--lift)) calc(-1 * var(--lift));
+      box-shadow: var(--lifted) var(--lifted) 0 var(--nudge-shadow);
+    }
+  }
+  &:active {
+    translate: var(--nudge-shadow-small) var(--nudge-shadow-small);
+    box-shadow: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      translate var(--nudge-press) ease-out,
+      box-shadow var(--nudge-press) ease-out;
+  }
+}
+
+/*
+ * The width of the home: its bands start and end on the same lines. The name is not
+ * "wrap", because each code block has that class.
+ */
+@utility page-width {
+  width: 100%;
+  max-width: calc(var(--container-page) + 2 * var(--page-pad));
+  margin-inline: auto;
+  padding-inline: var(--page-pad);
+}
+
+/* Starlight puts its own rules in cascade layers, so the rules of this file win. */
+:root {
+  --sl-font: var(--font-inter);
+  --sl-font-mono: var(--font-jetbrains-mono);
+
+  --sl-color-white: #1a1a1a;
+  --sl-color-gray-1: #1a1a1a;
+  --sl-color-gray-2: #2b2b2b;
+  --sl-color-gray-3: #4d4d4d;
+  --sl-color-gray-4: #767676;
+  --sl-color-gray-5: #c6c6c6;
+  --sl-color-gray-6: #eeeeee;
+  --sl-color-gray-7: #ffffff;
+  --sl-color-black: #ffffff;
+  --sl-color-accent-low: #ffe3d3;
+  --sl-color-accent: #a83f00;
+  --sl-color-accent-high: #a83f00;
+  --sl-color-text-invert: #ffffff;
+  --sl-color-orange-high: #b84600;
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
+  --sl-color-bg-inline-code: var(--sl-color-gray-6);
+  --sl-color-hairline: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
+
+  /*
+   * Flat colors for blocks. The yellow and the field blue are in the logo too. Each one has one job.
+   * A state has its own text color, and the text on the others is --nudge-on-color.
+   */
+  /* nudge, and what is chosen */
+  --nudge-yellow: #ffd84d;
+  /* The one thing to press */
+  --nudge-orange: #ff6412;
+  /* The same as the kit */
+  --nudge-done: #8fcf6a;
+  --nudge-on-done: #1a1a1a;
+  /* Out of its place, or refused */
+  --nudge-fail: #d92d20;
+  --nudge-on-fail: #ffffff;
+  --nudge-on-color: #1a1a1a;
+  /* The line and the shadow of a block */
+  --nudge-line: #1a1a1a;
+  --nudge-shadow: #1a1a1a;
+  --nudge-surface: #ffffff;
+  --nudge-code: #f7f7f5;
+  /* The large area at the top and at the end of the home */
+  --nudge-field: #8fb8ff;
+  --nudge-on-field: #1a1a1a;
+  /* The ring of the keyboard. It has 3:1 or more on the page and on the field, and less on orange, so it stays outside a control. */
+  --nudge-focus: #1d4ed8;
+
+  /* Measures. Each shadow is the distance to both sides, and none has a blur. */
+  --nudge-radius: 0px;
+  --nudge-border-home: 3px;
+  --nudge-border: 2px;
+  --nudge-shadow-small: 4px;
+  --nudge-shadow-large: 8px;
+  /* The time of a block that changes place, and of a press */
+  --nudge-move: 220ms;
+  --nudge-press: 100ms;
+
+  /* The content starts and ends on the same lines as the top bar. */
+  --page-pad: var(--sl-nav-pad-x);
+  --sl-content-pad-x: var(--sl-nav-pad-x);
+
+  --sl-text-body: 1rem;
+  --sl-text-h1: clamp(1.75rem, 1.55rem + 0.9vw, 2.25rem);
+  --sl-text-h2: clamp(1.375rem, 1.3rem + 0.3vw, 1.5rem);
+  --sl-text-h3: 1.125rem;
+  --sl-text-h4: 1.0625rem;
+  --sl-line-height: 1.6;
+  --sl-line-height-headings: 1.12;
+
+  /* The top bar of a phone, with its border. A finger needs 44px. */
+  --sl-nav-height: calc(--spacing(14) + var(--nudge-border));
+  --sl-nav-pad-y: --spacing(1.5);
+  --sl-menu-button-size: --spacing(11);
+  --sl-sidebar-width: 16rem;
+  --sl-content-width: 67.5rem;
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+}
+
+/* The top bar and the other shared parts take the thick line on the home. */
+:root[data-has-hero] {
+  --nudge-border: var(--nudge-border-home);
+}
+
+/* A row that takes the focus at the end of the window shows whole. */
+:root {
+  scroll-padding-bottom: --spacing(8);
+}
+
+/* The contents of the page are a row under the top bar on every screen, so an anchor stops below it. */
+:root[data-has-toc] {
+  --sl-mobile-toc-height: --spacing(11);
+  scroll-padding-top: calc(--spacing(6) + var(--sl-nav-height) + var(--sl-mobile-toc-height));
+}
+
+/* The other modes are for the screen only, because paper is white. */
+@media screen {
+  :root[data-theme='dark'] {
+    --sl-color-white: #f2e9d6;
+    --sl-color-gray-1: #e6dcc8;
+    --sl-color-gray-2: #dbd0ba;
+    --sl-color-gray-3: #c4b9a2;
+    --sl-color-gray-4: #8f8571;
+    --sl-color-gray-5: #4a4337;
+    --sl-color-gray-6: #38332a;
+    --sl-color-black: #1c1915;
+    --sl-color-accent-low: #4a2a1f;
+    --sl-color-accent: #ff9a56;
+    --sl-color-accent-high: #ff9a56;
+    --sl-color-text-invert: #1c1915;
+    --sl-color-orange-high: #ff9a56;
+
+    /* The line is light here, so these fills are deep enough to give it 3:1 or more. */
+    --nudge-line: #f2e9d6;
+    --nudge-orange: #dd5a18;
+    --nudge-done: #2f6b2a;
+    --nudge-on-done: #f2e9d6;
+    --nudge-fail: #b3261c;
+    --nudge-on-fail: #f2e9d6;
+    --nudge-on-color: #1c1915;
+    /* A black shadow does not show on a dark page, and one as light as the line looks like a second border. */
+    --nudge-shadow: #7a6f5c;
+    --nudge-surface: #2a261f;
+    --nudge-code: #2a261f;
+    /* The large areas of the home are dark at night, because a bright field dazzles. */
+    --nudge-field: #1c1915;
+    --nudge-on-field: #f2e9d6;
+    --nudge-focus: #8fc1ff;
+  }
+
+  /* Warm is the light theme on a cream page, so data-theme stays "light". */
+  :root[data-theme='light'][data-tone='warm'] {
+    --sl-color-gray-5: #cdbe99;
+    --sl-color-gray-6: #ecdfbc;
+    --sl-color-gray-7: #fff3d4;
+    --sl-color-black: #fff3d4;
+    --nudge-surface: #fffaec;
+    --nudge-code: #fffaec;
+  }
+}
+
+@media (width < 50rem) {
+  :root {
+    --nudge-shadow-large: 5px;
+    --sl-content-gap-y: --spacing(5);
+  }
+  /* As specific as the rule of the code blocks. A line of code needs the width more than its box does. */
+  :root:root {
+    --ec-codePadInl: --spacing(3);
+  }
+}
+
+/* The side of the page. Below 360px, the text needs the room. */
+@media (22.5rem <= width < 50rem) {
+  :root {
+    --sl-nav-pad-x: --spacing(5);
+  }
+}
+
+@media (width >= 50rem) {
+  :root {
+    --sl-nav-pad-y: --spacing(2);
+    --sl-menu-button-size: --spacing(10);
+  }
+  :root[data-has-toc] {
+    --sl-mobile-toc-height: --spacing(12);
+  }
+}
+/* The bar stays short on a phone on its side, which has little height. */
+@media (min-width: 50rem) and (min-height: 30.01rem) {
+  :root {
+    --sl-nav-height: 4.5rem;
+    --sl-nav-pad-y: --spacing(3);
+  }
+}

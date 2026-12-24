@@ -1,0 +1,65 @@
+---
+import Search from 'virtual:starlight/components/Search'
+import Logo from '~/assets/logo.svg'
+import RepositoryLink from '~/components/RepositoryLink.astro'
+import SectionLinks from '~/components/SectionLinks.astro'
+import SiteSettings from '~/components/SiteSettings.astro'
+
+const { locale } = Astro.locals.starlightRoute
+---
+
+{/* On a phone, the bar has only the logo, the search and the menu button of the page. Sidebar.astro has the rest. */}
+<div class="bar">
+  <a class="title" href={locale ? `/${locale}/` : '/'}>
+    {/* Inline, because its word takes the text color of the theme. The name of the link is the label of the drawing. */}
+    <Logo />
+  </a>
+  <SectionLinks class="hidden gap-1 md:flex" />
+  <div class="tools">
+    <Search />
+    <SiteSettings />
+    <RepositoryLink />
+  </div>
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing) * 4);
+    height: 100%;
+  }
+  .title {
+    display: grid;
+    align-content: center;
+    height: 100%;
+    color: var(--sl-color-white);
+  }
+  .title :global(svg) {
+    display: block;
+    width: auto;
+    height: calc(var(--spacing) * 10);
+  }
+  .tools {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    gap: calc(var(--spacing) * 2);
+    min-width: 0;
+  }
+  @media (width < 50rem) {
+    .tools > :global(:not(site-search)) {
+      display: none;
+    }
+  }
+  @media (width >= 50rem) {
+    .title :global(svg) {
+      height: calc(var(--spacing) * 13);
+    }
+  }
+  @media print {
+    .bar > :global(:not(.title)) {
+      display: none;
+    }
+  }
+</style>

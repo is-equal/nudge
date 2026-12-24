@@ -3,3 +3,6 @@ HANDOFF.md
 /git-mcp
 /filesystem-mcp
 /nudge
+/website/node_modules/
+/website/dist/
+/website/.astro/

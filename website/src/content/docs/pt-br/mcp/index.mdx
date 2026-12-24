@@ -1,0 +1,64 @@
+---
+title: "Dois servidores MCP opcionais"
+description: "Ferramentas de arquivo e de git para o agente, que conferem antes de mudar algo. As regras e as skills funcionam sem elas."
+---
+
+MCP é o protocolo que dá mais ferramentas a um agente. O kit tem dois servidores, e cada um é um plugin separado. Use um, os dois ou nenhum.
+
+| Servidor | O que o agente ganha |
+|---|---|
+| [`filesystem-mcp`](/pt-br/mcp/filesystem/) | 10 ferramentas para ler, buscar e mudar arquivos, com prévia e backup |
+| [`git-mcp`](/pt-br/mcp/git/) | 44 ferramentas de git, com prévia de merge, de rebase e de recuperação |
+
+Os dois rodam no seu computador e trabalham na pasta do projeto. O `filesystem-mcp` também abre as pastas temporárias do sistema. O `git-mcp` usa a rede só quando o git usa: num fetch, num pull ou num push.
+
+## Instale
+
+O [script de instalação](/pt-br/guide/start/#1-instale-o-programa) já instalou os programas. Inclua os plugins no seu agente.
+
+No Claude Code:
+
+```text
+/plugin install nudge-filesystem@nudge
+/plugin install nudge-git@nudge
+```
+
+Para o Codex:
+
+```bash
+codex plugin add nudge-filesystem@nudge
+codex plugin add nudge-git@nudge
+```
+
+Para o Antigravity:
+
+```bash
+agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nudge-filesystem
+agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nudge-git
+```
+
+Reinicie o agente. Ele precisa encontrar os programas no PATH dele.
+
+## Escolha um nível
+
+O setup oferece três níveis:
+
+1. **Só as skills.** Nenhum servidor.
+2. **Disponível.** O agente tem as ferramentas dos servidores e as dele.
+3. **Obrigatório.** O arquivo de instruções também manda o agente usar os servidores para arquivos e git. No Claude Code, uma regra nega o `git` no terminal.
+
+Mesmo o "obrigatório" é uma orientação. O agente ainda tem um terminal. [O que isso quer dizer](/pt-br/guide/limits/)
+
+## Toda resposta tem a mesma forma
+
+Uma resposta diz se a chamada funcionou e traz um resumo, os dados, os avisos e os erros. Cada erro tem um código fixo e diz se vale tentar de novo:
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+O [contrato](https://github.com/is-equal/nudge/blob/main/docs/mcp/contract.md), em inglês, tem todos os códigos e opções.

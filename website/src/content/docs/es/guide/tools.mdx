@@ -1,0 +1,49 @@
+---
+title: "Claude Code, Codex y Antigravity"
+description: "Cada agente lee sus propios archivos. nudge escribe una sola fuente y crea solo los enlaces que hacen falta."
+---
+
+## Dos formas de organizar
+
+Si el proyecto usa solo Claude Code, todo queda en los archivos de Claude Code:
+
+```text
+CLAUDE.md
+.claude/
+  rules/      testing.md…
+  skills/
+    ship/
+```
+
+Con otro agente, o más de uno, la fuente es `AGENTS.md` y la carpeta `.agents/`. Claude Code recibe enlaces a ella:
+
+```text
+AGENTS.md
+CLAUDE.md     @AGENTS.md
+.agents/
+  rules/      testing.md…
+  skills/
+.claude/
+  rules       → .agents/rules
+  skills/ship → .agents/skills/ship
+```
+
+`ship` es el ejemplo de una skill de tu proyecto. Las skills de nudge no van en esas carpetas, porque están en el plugin.
+
+## Lo que lee cada agente
+
+| Agente | Archivo de instrucciones | Reglas y skills | Lo que agrega setup |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md` | `.claude/rules/`, `.claude/skills/` | `CLAUDE.md` con `@AGENTS.md`, y los enlaces |
+| Codex | `AGENTS.md` | `.agents/skills/`; abre una regla por la tabla de `AGENTS.md` | Nada |
+| Antigravity | `AGENTS.md` | `.agents/rules/`, `.agents/skills/` | Nada |
+
+La línea `Agent tools: ...` en el archivo de instrucciones guarda tu elección. Doctor revisa solo los archivos de esos agentes.
+
+## Agregar o quitar un agente
+
+Ejecuta setup otra vez y di qué agente cambia. Si la organización cambia, setup muestra cada archivo que cambia de lugar y cada enlace antes de hacerlo. En un proyecto con git usa `git mv`, para que git pueda seguir los archivos.
+
+## Otro agente
+
+Un agente que lee `AGENTS.md` puede usar las reglas, porque son Markdown simple. Solo estos tres están probados, y solo ellos tienen pasos en setup.

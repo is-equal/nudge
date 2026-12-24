@@ -1,0 +1,26 @@
+---
+/** The top of the home: the title, the actions, and a picture beside them. */
+interface Props {
+  title: string
+  /** The last words of the title, which stand in a box. */
+  mark: string
+  lead: string
+}
+
+const { title, mark, lead } = Astro.props
+---
+
+<section class="m-0 border-b-(length:--nudge-border-home) border-line bg-field py-10 text-on-field md:py-16">
+  <div class="page-width grid items-center gap-x-14 gap-y-10 xl:grid-cols-[minmax(auto,1fr)_minmax(0,1fr)]">
+    <div class="m-0">
+      <h1 id="_top" class="m-0 text-hero leading-[1.06] tracking-[-0.035em] text-inherit" data-page-title>
+        {title.slice(0, -mark.length)}<mark
+          class="mt-[0.1em] inline-block border-(length:--nudge-border-home) border-line bg-yellow px-[0.14em] pt-[0.02em] pb-[0.08em] leading-[0.92] text-on-color shadow-large"
+          >{mark}</mark>
+      </h1>
+      <p class="mx-0 mt-6 mb-7 max-w-144 text-lead leading-normal text-inherit">{lead}</p>
+      <div class="m-0 flex flex-wrap gap-4 *:m-0 max-sm:*:w-full max-sm:*:justify-center"><slot name="actions" /></div>
+    </div>
+    <slot />
+  </div>
+</section>

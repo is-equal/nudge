@@ -1,0 +1,28 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro'
+import { Font } from 'astro:assets'
+import { hasMarkdown, indexAddress, markdownAddress } from '~/markdown/address.mjs'
+import HomeLanguage from '../HomeLanguage.astro'
+
+const { entry, id, locale } = Astro.locals.starlightRoute
+const isEnglishHome = id === '' && !locale
+const latin = (weight: string) => ({ weight, subset: 'latin', style: 'normal' as const })
+---
+
+{isEnglishHome && <HomeLanguage />}
+<Default><slot /></Default>
+{hasMarkdown(entry) && <link rel="alternate" type="text/markdown" href={markdownAddress(id)} />}
+<link rel="describedby" type="text/plain" href={indexAddress(locale ?? 'root')} />
+{/* Without it, the browser can paint the menu first, beside an empty page. The id is in TwoColumnContent.astro. */}
+<link rel="expect" href="#page-content" blocking="render" />
+{/* Each weight that shows at the top of a page, because a late font makes the menu and the title blink. */}
+<Font cssVariable="--font-inter" preload={['400', '600', '800'].map(latin)} />
+<Font cssVariable="--font-jetbrains-mono" preload={['400', '600'].map(latin)} />
+{/* These parts do nothing without JavaScript. */}
+<noscript>
+  <style is:inline>
+    :is([data-needs-script], nudge-theme-select, starlight-lang-select, site-search) {
+      display: none !important;
+    }
+  </style>
+</noscript>

@@ -1,0 +1,46 @@
+---
+import Select from '@astrojs/starlight/components/Select.astro'
+
+const texts = {
+  root: { label: 'Site colors', auto: 'Auto', light: 'Light', warm: 'Warm', dark: 'Dark' },
+  'pt-br': { label: 'Cores do site', auto: 'Automático', light: 'Claro', warm: 'Quente', dark: 'Escuro' },
+  es: { label: 'Colores del sitio', auto: 'Automático', light: 'Claro', warm: 'Cálido', dark: 'Oscuro' },
+}
+const { label, ...options } = texts[(Astro.locals.starlightRoute.locale ?? 'root') as keyof typeof texts]
+---
+
+<nudge-theme-select>
+  <Select
+    icon="sun"
+    label={label}
+    options={Object.entries(options).map(([value, text]) => ({
+      label: text,
+      value: value === 'auto' ? '' : value,
+      selected: value === 'auto',
+    }))}
+  />
+</nudge-theme-select>
+
+<script>
+  const key = 'starlight-theme'
+  const { showTheme } = window as unknown as { showTheme: () => void }
+
+  class ThemeSelect extends HTMLElement {
+    connectedCallback() {
+      const select = this.querySelector('select')!
+      try {
+        select.value = localStorage.getItem(key) ?? ''
+      } catch {
+        // Without storage, the website follows the system.
+      }
+      select.addEventListener('change', () => {
+        localStorage.setItem(key, select.value)
+        showTheme()
+        // The top bar and the menu of a phone have one each.
+        document.querySelectorAll<HTMLSelectElement>('nudge-theme-select select').forEach((other) => (other.value = select.value))
+      })
+    }
+  }
+  customElements.define('nudge-theme-select', ThemeSelect)
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', showTheme)
+</script>

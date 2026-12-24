@@ -1,0 +1,61 @@
+---
+title: "Git: preview, then do it"
+description: "`git-mcp` shows the conflicts of a merge before the merge, and refuses the actions that are hard to undo."
+---
+
+## The conflict shows before the merge
+
+A preview changes nothing in the repository:
+
+```json
+{
+  "summary": "Merge of sale would change 1 file(s), conflict in 1",
+  "data": {
+    "can_fast_forward": false,
+    "conflicts": ["src/price.js"]
+  }
+}
+```
+
+The real answer also has the commits, the files and a `state_token`. The merge needs that token. If the repository changed after the preview, the merge does not start. A rebase and a recovery work the same way.
+
+## Some actions need you
+
+These calls fail until you start the server with `--allow-destructive`:
+
+- a forced push;
+- amending a commit that is already on the remote;
+- rebasing published commits;
+- deleting a branch that is not merged;
+- moving the current branch in a recovery;
+- removing a worktree that has changes or ignored files.
+
+## Your git stays yours
+
+The server runs the git of your computer, with your settings. Your signature and your hooks work as in the terminal, and no option turns them off. If the signature needs your approval, the call waits for it.
+
+## Two agents, one file
+
+With `patch`, `git_create_commit` commits only some parts of a file. So two agents can each commit their own changes of the same file.
+
+## The tools
+
+There are 44: 18 read and 26 write.
+
+| Group | Examples |
+|---|---|
+| State and history | `git_get_status`, `git_get_log`, `git_get_diff`, `git_search_history` |
+| Branches and commits | `git_create_branch`, `git_stage_files`, `git_create_commit` |
+| Merge and rebase | `git_preview_merge`, `git_execute_merge`, `git_cherry_pick`, `git_revert` |
+| Conflicts | `git_get_conflicts`, `git_resolve_conflicts`, `git_abort_operation` |
+| Recovery | `git_preview_recovery`, `git_execute_recovery` |
+| Remotes | `git_fetch`, `git_pull`, `git_push` |
+| Stashes, tags, worktrees | `git_save_stash`, `git_create_tag`, `git_add_worktree` |
+
+## What it does not do
+
+- It does not stop a `git` command in the shell.
+- It does not open pull requests. Use the tool of your git host.
+- It does not replace the rules of your remote. Protect the main branch there too.
+
+[All the tools and options, in the repository](https://github.com/is-equal/nudge/blob/main/docs/mcp/git-mcp.md)

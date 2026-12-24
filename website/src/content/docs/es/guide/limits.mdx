@@ -1,0 +1,30 @@
+---
+title: "Lo que nudge no hace"
+description: "Dónde termina el kit, qué no está probado y cuándo no lo necesitas."
+---
+
+## Orienta, y no obliga
+
+Una regla, una skill y una línea de `AGENTS.md` son texto. Un modelo puede saltárselas, sobre todo en una sesión larga. nudge mantiene el texto corto, en el lugar correcto y al día. No mide si un agente lo sigue.
+
+Para lo que nunca debe pasar, usa una barrera: una prueba, un job de CI, una rama protegida, un permiso o un sandbox.
+
+## Un comando en la terminal rodea a los servidores MCP
+
+Los [servidores MCP](/es/mcp/) protegen solo las llamadas que pasan por ellos. Un agente con terminal todavía puede ejecutar `cat .env` o `git push --force`. Una regla como `Bash(git *)` en Claude Code lleva al agente a las herramientas de git, pero `sh -c "git ..."` la evita.
+
+## Lo que no está probado
+
+| Parte | Estado |
+|---|---|
+| Agentes | Claude Code, Codex y Antigravity están probados, y ningún otro |
+| Windows | Los programas se generan para él. El bloqueo entre dos servidores se compiló, y nunca se ejecutó en una computadora con Windows |
+| Doctor | Revisa solo los archivos de los agentes. Las revisiones de documentación, código y pruebas todavía no existen |
+
+nudge todavía no llega a la versión 1.0, así que un comando o un formato puede cambiar. Las [releases](https://github.com/is-equal/nudge/releases) dicen qué cambió.
+
+## Cuándo no lo necesitas
+
+- Una página de instrucciones ya te funciona.
+- Tu equipo quiere un texto propio en todas las reglas. Las reglas del kit vienen completas, y el update trae de vuelta el texto del kit.
+- Quieres una garantía, y no una orientación. Empieza por un sandbox y por permisos.

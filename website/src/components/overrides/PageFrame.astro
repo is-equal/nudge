@@ -1,0 +1,13 @@
+---
+import Default from '@astrojs/starlight/components/PageFrame.astro'
+import Sidebar from 'virtual:starlight/components/Sidebar'
+
+// Every page has the menu of a phone. The page already wrote data-has-sidebar, which only a page with a list gets.
+Astro.locals.starlightRoute.hasSidebar = true
+---
+
+<Default>
+  <slot name="header" slot="header" />
+  <Sidebar slot="sidebar" />
+  <slot />
+</Default>

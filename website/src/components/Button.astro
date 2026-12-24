@@ -1,0 +1,24 @@
+---
+/** A link or a button that looks like a block to press. "strong" is the main action of its place. */
+import type { HTMLAttributes } from 'astro/types'
+
+interface Props extends Omit<HTMLAttributes<'button'>, 'type'> {
+  href?: string
+  tone?: 'strong' | 'plain'
+}
+
+const { href, tone = 'plain', ...rest } = Astro.props
+const Tag = href ? 'a' : 'button'
+const tones = { strong: 'bg-orange text-on-color', plain: 'bg-surface text-ink' }
+---
+
+<Tag
+  href={href}
+  type={href ? undefined : 'button'}
+  class:list={[
+    'press m-0 inline-flex min-h-12 cursor-pointer items-center px-4.5 py-1 text-base leading-tight',
+    'font-semibold no-underline [&_p]:m-0',
+    tones[tone],
+  ]}
+  {...rest}
+><slot /></Tag>

@@ -1,0 +1,30 @@
+---
+/**
+ * A part that a phone opens with a tap. A wide screen always shows it. The HTML has it open, so nothing
+ * is lost without JavaScript.
+ */
+interface Props {
+  summary: string
+  /** What the summary is about, for a screen reader, when the page has several equal summaries. */
+  about?: string
+}
+
+const { summary, about } = Astro.props
+---
+
+<div class="not-content">
+  <details open>
+    <summary class="fold md:hidden"><span>{summary}{about && <span class="sr-only">: {about}</span>}</span></summary>
+    <slot />
+  </details>
+  {/* Inline, because it must close the part before the page shows. */}
+  <script is:inline>
+    {
+      const details = document.currentScript.previousElementSibling
+      const wide = matchMedia('(min-width: 50rem)')
+      const update = () => (details.open = wide.matches)
+      update()
+      wide.addEventListener('change', update)
+    }
+  </script>
+</div>

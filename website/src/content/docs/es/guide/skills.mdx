@@ -1,0 +1,94 @@
+---
+title: "Las cuatro skills"
+description: "Lo que cada skill lee, pregunta y escribe. Ninguna escribe en el proyecto sin tu OK."
+---
+
+Una skill es una página de instrucciones que el agente abre cuando una tarea la necesita. En Claude Code, escribe su nombre, como `/nudge:doctor`. En Codex y Antigravity, pídela con tus palabras.
+
+| Skill | Cuándo usarla |
+|---|---|
+| `setup` | En un proyecto sin nudge, o para agregar o quitar un agente |
+| `update` | Después de que el plugin se actualiza, o cuando doctor encuentra una diferencia |
+| `doctor` | Antes de un commit que cambia los archivos de los agentes |
+| `explain` | Para entender un plan, un cambio o una parte del proyecto, o para escribir un documento |
+
+Las skills llaman al programa `nudge` en las partes que deben dar siempre la misma respuesta. Puedes ejecutar los mismos comandos.
+
+## setup
+
+Setup pregunta los datos que no encontró, como el estilo de los commits. También pregunta cinco opciones:
+
+1. Qué agentes usa el proyecto.
+2. Si el proyecto declara el plugin, para que cada persona del equipo reciba la oferta.
+3. Qué [servidores MCP](/es/mcp/) usar, y en qué nivel.
+4. Si protege los [archivos secretos](/es/mcp/secret-files/).
+5. Si registra valores de seguridad, como el plazo para corregir una vulnerabilidad.
+
+Puedes ejecutar setup otra vez. Hace solo los pasos que faltan. Conserva el contenido de un `AGENTS.md` o `CLAUDE.md` que ya tienes y agrega el kit alrededor.
+
+## update
+
+El kit es dueño de dos tipos de texto en tu proyecto: las [reglas genéricas](/es/guide/rules/) y algunos bloques marcados en el archivo de instrucciones. El update los deja iguales al kit instalado. No cambia ninguna otra línea.
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+@@ -8,7 +8,7 @@
+-Keep the coverage above 90%.
++There is no coverage target. Coverage shows which code ran, not which rule is safe.
+```
+
+El agente explica cada cambio con palabras simples. Si escribiste una línea tuya en una regla del kit, el update la quitaría. Por eso, el agente ofrece antes llevarla a una regla del proyecto.
+
+También puedes ejecutarlo sin el agente. `KIT` es la carpeta del plugin o un clon del repositorio. Ponla en `NUDGE_KIT` para omitir `--kit`:
+
+```bash
+nudge sync --check --kit KIT
+nudge sync --apply --kit KIT
+```
+
+`--check` no escribe nada y sale con 1 cuando algo es diferente. `--apply` escribe de inmediato, así que haz commit antes.
+
+## doctor
+
+Doctor compara los archivos de los agentes con el kit y con lo que cada agente necesita. Encuentra una regla que falta, un bloque cambiado, un enlace roto y un archivo secreto sin la regla que lo bloquea.
+
+```terminal
+$ nudge doctor ai
+ok     CLAUDE.md: kit block when-to-ask v1
+warn   .claude/rules/dependencies.md: the kit rule is not in the project; run the update skill
+error  CLAUDE.md: broken link .claude/rules/dependencies.md
+3 errors, 2 warnings
+```
+
+Propone cada corrección como un diff. La respuesta de arriba está acortada.
+
+Para ejecutarlo en la CI, instala el programa allí y dale un clon del kit:
+
+```bash
+git clone --depth 1 https://github.com/is-equal/nudge /tmp/nudge
+nudge doctor ai --kit /tmp/nudge
+```
+
+Sale con 1 cuando hay un error y con 0 cuando solo hay avisos. Doctor lee solo los archivos de los agentes. No revisa tu código, la documentación ni las pruebas.
+
+## explain
+
+Explain muestra primero un diagrama, va del todo al detalle y mantiene el texto corto. Lee el código o la fuente detrás de cada frase antes de escribirla.
+
+El resultado va adonde quieras: una respuesta en el chat, una página, diapositivas o la documentación del proyecto. En la documentación, sigue el formato que ya existe.
+
+Tres comandos revisan un documento. No escriben nada:
+
+| Comando | Lo que encuentra |
+|---|---|
+| `nudge explain check-links` | Enlaces a un archivo o un título que no existe |
+| `nudge explain check-svg` | Problemas en un diagrama SVG escrito a mano |
+| `nudge explain check-split` | Una fila de tabla o un punto de lista que se perdió cuando se dividió una página |
+
+```terminal
+$ nudge explain check-links
+docs/README.md:3: prices.md: missing file
+docs/README.md:3: pay.md#cards: missing anchor
+```

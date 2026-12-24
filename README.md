@@ -178,6 +178,7 @@ the project.
 | `cmd/` | The Go commands: the `nudge` CLI, git-mcp and filesystem-mcp |
 | `internal/` | Their packages: `skills/` for the part of each skill that the CLI runs, `install/` for the tests of the install scripts, the others for the MCP servers |
 | `docs/mcp/` | The tools and the contract of the MCP servers |
+| `website/` | The website, in Astro, at <https://is-equal.github.io/nudge/>; its `README.md` says how to run it |
 | `plugins/` | One plugin per MCP server, `nudge-filesystem` and `nudge-git`, each with the MCP file of each agent tool |
 | `install.sh`, `install.ps1` | Install the binaries of a release on macOS and Linux, or on Windows |
 | `scripts/check.sh` | Runs every check of the kit: manifests, version, skills, and the Go tests |

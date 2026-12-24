@@ -1,0 +1,652 @@
+/* The looks of what comes from Markdown and from Starlight, where a class cannot go. */
+@layer components {
+  body {
+    font-size: var(--sl-text-body);
+  }
+
+  /* JetBrains Mono joins signs such as "--" and "->", and the reader has to see each one. */
+  :is(:root, button, input, select, textarea) {
+    font-variant-ligatures: none;
+  }
+
+  /* The ring stays outside a control, because its color does not show on orange.
+     A browser shows the focus of a select after a click too, so SiteSettings.astro sets data-by-pointer. */
+  :focus-visible,
+  :is(.tools, .settings) label:has(:focus-visible:not([data-by-pointer])),
+  .press:focus-visible {
+    outline: 3px solid var(--nudge-focus) !important;
+    outline-offset: 3px;
+  }
+  /* The rows of a list touch each other, so their ring has no space around it. */
+  .sidebar-content li > :is(details > summary, a):focus-visible,
+  .sidebar-content summary:focus-visible {
+    outline: 3px solid var(--nudge-focus) !important;
+    outline-offset: 0;
+  }
+  /* The box around these cuts what is outside them. */
+  :is(textarea, site-search input, .dropdown a):focus-visible,
+  .search-start li:has(:focus-visible),
+  :is(.pagefind-ui__result-inner > .pagefind-ui__result-title, .pagefind-ui__result-nested):has(:focus-visible) {
+    outline: 3px solid var(--nudge-focus) !important;
+    outline-offset: -3px;
+  }
+  :is(:is(.tools, .settings) select, .search-start a, .pagefind-ui__result-link):focus-visible {
+    outline: none !important;
+  }
+  ::selection {
+    background: var(--nudge-yellow);
+    color: var(--nudge-on-color);
+  }
+  .bg-field::selection,
+  .bg-field ::selection {
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+
+  .sl-skip-link:focus {
+    border-radius: var(--nudge-radius);
+    background: var(--nudge-surface);
+    color: var(--sl-color-white);
+  }
+
+  /* Titles */
+  :is(h1, h2, h3, h4) {
+    font-weight: 800;
+    text-wrap: balance;
+  }
+  main p.lead {
+    max-width: 41em;
+    color: var(--sl-color-gray-2);
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .content-panel + .content-panel {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  /* Text. A width in ch changes when the font arrives, because a zero has a different width in each font. */
+  .sl-markdown-content :is(p, ul, ol):not([class], .not-content *) {
+    max-width: 43.5em;
+  }
+  .sl-markdown-content .sl-heading-wrapper.level-h2 {
+    margin-top: --spacing(9);
+  }
+  .sl-markdown-content :is(h2, h3) + :is(p, ul, ol, div, figure) {
+    margin-top: --spacing(4);
+  }
+  .sl-markdown-content :not(pre) > code {
+    margin-block: 0;
+    padding: 0 0.3em;
+    border-radius: var(--nudge-radius);
+    background: var(--sl-color-bg-inline-code);
+    font-size: 0.92em;
+    /* The line keeps the height that the text around the code gives it. */
+    line-height: 1;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    overflow-wrap: anywhere;
+  }
+  /* src/unbroken-code.mjs marks both. A word that is wider than its place still breaks. */
+  code.whole {
+    white-space: nowrap;
+  }
+  :not(pre) > code > .unbroken-word {
+    display: inline-block;
+    /* Less the padding of the code */
+    max-width: calc(100% - 0.6em);
+  }
+  /* The underline of a link does not go into an inline-block. */
+  :not(pre) > code.whole > .unbroken-word {
+    display: inline;
+    white-space: nowrap;
+  }
+  .sl-markdown-content :is(h1, h2, h3) > code {
+    padding: 0;
+    background: none;
+    font-weight: 600;
+  }
+  .sl-markdown-content a {
+    color: var(--sl-color-white);
+    text-decoration-color: var(--sl-color-accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .sl-markdown-content a:not(.not-content *):hover {
+    background: var(--nudge-yellow);
+  }
+  .sl-markdown-content a:not(.not-content *):hover,
+  .sl-markdown-content a:not(.not-content *):hover code {
+    color: var(--nudge-on-color);
+  }
+  .sl-markdown-content a:hover code {
+    background: none;
+  }
+
+  /* Tables: rows ruled by thin lines, with no boxes and no stripes. src/table-box.mjs adds the box that
+     scrolls. Its padding leaves room for the ring of a link, and the margin puts the text back in line. */
+  .table-box {
+    margin-inline: --spacing(-1.5);
+    padding-inline: --spacing(1.5);
+    overflow-x: auto;
+  }
+  .sl-markdown-content table:not(:where(.not-content *)) {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    border-top: 2px solid var(--sl-color-white);
+    font-size: 1rem;
+  }
+  .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+    padding: --spacing(3) --spacing(6) --spacing(3) 0;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    text-align: start;
+    vertical-align: top;
+  }
+  .sl-markdown-content td:first-child {
+    white-space: nowrap;
+  }
+  .sl-markdown-content th {
+    color: var(--sl-color-white);
+    font-weight: 800;
+  }
+
+  /* Header. A picker shows only its icon, because the text of the select is transparent. */
+  :is(.tools a, .tools label, .settings label):not(dialog *) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--sl-menu-button-size);
+    height: var(--sl-menu-button-size);
+    border: var(--nudge-border) solid var(--nudge-line);
+    border-radius: var(--nudge-radius);
+    background: var(--nudge-surface);
+    color: var(--sl-color-white);
+  }
+  :is(.tools a, .tools label, .settings label, button[data-open-modal]):not(dialog *):hover {
+    border-color: var(--nudge-line);
+    background: var(--sl-color-gray-6);
+  }
+  .tools .label-icon {
+    inset-inline-start: auto;
+    font-size: 1.25rem;
+  }
+  .tools .caret {
+    display: none;
+  }
+  .tools select {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    color: transparent;
+  }
+  .page > .header {
+    border-bottom: var(--nudge-border) solid var(--nudge-line);
+  }
+  /* The menu button is not in the header, so the header leaves room for it on every page. */
+  @media (width < 50rem) {
+    .page > .header {
+      padding-inline-end: calc(var(--sl-nav-pad-x) + var(--sl-menu-button-size) + --spacing(3));
+    }
+  }
+  site-search button[data-open-modal],
+  button[popovertarget='starlight__sidebar'],
+  button[popovertarget='starlight__sidebar']:has(~ :popover-open) {
+    justify-content: center;
+    min-width: var(--sl-menu-button-size);
+    height: var(--sl-menu-button-size);
+    border: var(--nudge-border) solid var(--nudge-line);
+    border-radius: var(--nudge-radius);
+    background: var(--nudge-surface);
+    color: var(--sl-color-white);
+  }
+  button[popovertarget='starlight__sidebar'] {
+    top: calc(var(--sl-nav-height) - var(--nudge-border) - var(--sl-nav-pad-y) - var(--sl-menu-button-size));
+    align-items: center;
+  }
+  @media (width >= 50rem) {
+    :root:not([data-has-sidebar]) .sidebar {
+      display: none;
+    }
+  }
+
+  /* The menu of a phone: the parts of the website stay at its top, and the settings at its bottom. */
+  @media (width < 50rem) {
+    .sidebar-pane {
+      scroll-padding-block: --spacing(20);
+      overscroll-behavior: contain;
+    }
+    .sidebar-content {
+      padding: 0 var(--sl-nav-pad-x);
+    }
+    .sidebar-content :is(nav.sections, .settings) {
+      position: sticky;
+      z-index: 1;
+      display: flex;
+      gap: --spacing(2);
+      margin-inline: calc(-1 * var(--sl-nav-pad-x));
+      padding: --spacing(3) var(--sl-nav-pad-x);
+      background: var(--sl-color-black);
+    }
+    .sidebar-content nav.sections {
+      top: 0;
+      border-bottom: var(--nudge-border) solid var(--nudge-line);
+    }
+    .sidebar-content nav.sections a {
+      flex: 1 1 auto;
+      padding-block: 0;
+    }
+    .sidebar-content .settings {
+      bottom: 0;
+      border-top: var(--nudge-border) solid var(--nudge-line);
+    }
+    .sidebar-content .about {
+      margin-top: auto;
+    }
+    .sidebar-content .repository {
+      display: inline-flex;
+      align-items: center;
+      gap: --spacing(3);
+      min-height: --spacing(11);
+      padding-inline: calc(--spacing(2) - 2px);
+      border: 2px solid transparent;
+      border-radius: var(--nudge-radius);
+      color: var(--sl-color-white);
+      text-decoration: none;
+    }
+    /* Without a list, the parts of the website are the menu. */
+    :root:not([data-has-sidebar]) .sidebar-content nav.sections {
+      flex-direction: column;
+      gap: --spacing(3);
+      padding-block: --spacing(5);
+      border-bottom: 0;
+    }
+
+    /* A phone on its side has room for one of the two. */
+    @media (height < 30rem) {
+      .sidebar-content div.settings {
+        position: static;
+      }
+    }
+
+    /* A picker with its text */
+    .sidebar-content .settings starlight-lang-select {
+      flex: 1;
+      min-width: 0;
+    }
+    .sidebar-content .settings label {
+      width: auto;
+    }
+    .sidebar-content .settings .label-icon {
+      inset-inline-start: --spacing(2);
+      font-size: 1.25rem;
+    }
+    .sidebar-content .settings .caret {
+      display: none;
+    }
+    .sidebar-content .settings select {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0 --spacing(2) 0 --spacing(9);
+      font-size: 1rem;
+    }
+  }
+  site-search dialog {
+    border: var(--nudge-border) solid var(--nudge-line) !important;
+    border-radius: var(--nudge-radius) !important;
+    box-shadow: var(--nudge-shadow-large) var(--nudge-shadow-large) 0 var(--nudge-shadow) !important;
+  }
+  site-search #starlight__search {
+    --pagefind-ui-border: var(--nudge-line);
+    --pagefind-ui-border-width: var(--nudge-border);
+    --pagefind-ui-border-radius: var(--nudge-radius);
+  }
+  site-search dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The contents of the page on a narrow window */
+  mobile-starlight-toc summary,
+  mobile-starlight-toc summary .toggle {
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+  @media (width < 50rem) {
+    mobile-starlight-toc summary {
+      gap: --spacing(3);
+      padding: 0 var(--sl-content-pad-x);
+    }
+    mobile-starlight-toc summary .toggle {
+      gap: --spacing(1);
+      padding: 0;
+      border: 0;
+      color: var(--sl-color-white);
+      font-weight: 600;
+    }
+  }
+  mobile-starlight-toc .dropdown {
+    border-inline: 0;
+  }
+  mobile-starlight-toc .dropdown a {
+    align-items: center;
+    min-height: --spacing(11);
+  }
+  @media (min-width: 50rem) {
+    mobile-starlight-toc summary {
+      padding-inline: var(--sl-content-pad-x);
+    }
+    mobile-starlight-toc summary .toggle {
+      padding-block: --spacing(1.5);
+      padding-inline-start: --spacing(4);
+      border: var(--nudge-border) solid var(--nudge-line);
+      border-radius: var(--nudge-radius);
+    }
+    mobile-starlight-toc summary:focus-visible {
+      outline: none !important;
+    }
+    mobile-starlight-toc summary:focus-visible .toggle {
+      outline: 3px solid var(--nudge-focus);
+      outline-offset: 0;
+    }
+    /* Out of the row, because the row would grow over the page. */
+    mobile-starlight-toc .dropdown {
+      position: absolute;
+      width: --spacing(96);
+      margin: --spacing(-1) var(--sl-content-pad-x) 0;
+      border: var(--nudge-border) solid var(--nudge-line);
+      border-radius: var(--nudge-radius);
+      box-shadow: var(--nudge-shadow-small) var(--nudge-shadow-small) 0 var(--nudge-shadow);
+    }
+  }
+
+  /* Sidebar and contents */
+  .sidebar-content {
+    font-size: var(--text-note);
+  }
+  .sidebar-content .large {
+    font-size: 1rem;
+    font-weight: 800;
+  }
+  .sidebar-content a.large {
+    font-size: var(--text-note);
+    font-weight: 400;
+  }
+  .sidebar-content .top-level > li:has(> a) + li:has(> a) {
+    margin-top: 0;
+  }
+  /* A group and a page have rows of the same height, and the pages of a group stand one step to the right. */
+  .sidebar-content :is(summary, li > a) {
+    display: flex;
+    align-items: center;
+    min-height: --spacing(8);
+    padding: --spacing(1) calc(--spacing(2) - 2px);
+    border: 2px solid transparent;
+    border-radius: var(--nudge-radius);
+    line-height: 1.25rem;
+  }
+  .sidebar-content ul ul {
+    padding-inline-start: --spacing(3);
+  }
+  .sidebar-content ul ul li {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+  .sidebar-content ul ul :is(a, .large) {
+    font-size: var(--text-note);
+  }
+  .sidebar-content li > a:hover {
+    background: var(--sl-color-gray-6);
+  }
+  .sidebar-content a[aria-current='page'],
+  .sidebar-content a[aria-current='page']:is(:hover, :focus) {
+    border-color: var(--nudge-line);
+    background: var(--nudge-yellow);
+    color: var(--nudge-on-color);
+    font-weight: 600;
+  }
+  /* A finger needs more height than a mouse. */
+  @media (max-width: 49.99rem), (pointer: coarse) {
+    .sidebar-content :is(summary, li > a) {
+      min-height: --spacing(11);
+    }
+  }
+  @media (max-width: 49.99rem) {
+    .sidebar-content,
+    .sidebar-content a.large,
+    .sidebar-content ul ul :is(a, .large) {
+      font-size: 1rem;
+    }
+  }
+
+  @media (min-width: 50rem) {
+    .sidebar-pane {
+      border-inline-end: var(--nudge-border) solid var(--nudge-line);
+    }
+  }
+
+  .sl-markdown-content .sl-anchor-link::after {
+    inset: --spacing(-2);
+  }
+  /* Previous and next. Each one is as wide as its title: previous on the left, next on the right. */
+  .pagination-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .pagination-links a[rel='next'] {
+    margin-inline-start: auto;
+  }
+  .pagination-links a {
+    @apply press;
+    flex: 0 1 auto;
+    width: auto;
+    padding: --spacing(4);
+    background: var(--nudge-surface);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .pagination-links .link-title {
+    font-size: var(--sl-text-body);
+    font-weight: 600;
+  }
+  .pagination-links a:hover {
+    border-color: var(--nudge-line);
+    background: var(--nudge-yellow);
+  }
+  .pagination-links a:hover,
+  .pagination-links a:hover .link-title {
+    color: var(--nudge-on-color);
+  }
+
+  /* The home is a splash page: each band goes from side to side. */
+  [data-has-hero] main {
+    padding: 0;
+  }
+  [data-has-hero] .content-panel {
+    padding: 0;
+  }
+  [data-has-hero] .sl-container {
+    max-width: none;
+  }
+  [data-has-hero] .sl-container > * + * {
+    margin-top: 0;
+  }
+  [data-has-hero] footer.sl-flex {
+    padding-bottom: --spacing(6);
+  }
+
+  /* A phone shows one column, so the space between the blocks is what separates them. */
+  @media (width < 50rem) {
+    main p.lead {
+      margin-top: --spacing(4);
+    }
+    .sl-markdown-content .sl-heading-wrapper.level-h2 {
+      margin-top: --spacing(12);
+    }
+    .sl-markdown-content > .sl-heading-wrapper.level-h3 {
+      margin-top: --spacing(8);
+    }
+    .sl-markdown-content :is(ul, ol):not([class], .not-content *) {
+      padding-inline-start: --spacing(5);
+    }
+    .sl-markdown-content li + li:not(.not-content *) {
+      margin-top: --spacing(2);
+    }
+    .pagination-links {
+      gap: --spacing(5);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    main p.lead {
+      font-size: 1.125rem;
+    }
+    .sl-markdown-content td:first-child {
+      white-space: normal;
+    }
+    .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+      padding-inline-end: --spacing(3);
+    }
+    /* Three columns of code do not fit a phone, so a code breaks between its words. */
+    .sl-markdown-content tr:has(> :nth-child(3)) code.whole {
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+  }
+
+  /* A list of terms in a band of the home */
+  .band dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: --spacing(6) --spacing(12);
+    margin: --spacing(6) 0 0;
+  }
+  .band dl > div {
+    margin: 0;
+  }
+  .band dt {
+    font-size: var(--text-xl);
+    font-weight: 800;
+    line-height: 1.25;
+  }
+  .band dd {
+    max-width: 36em;
+    margin: --spacing(1) 0 0;
+    padding: 0;
+  }
+  .band dd p {
+    margin: 0;
+  }
+  .band dl + p {
+    margin-top: --spacing(6);
+  }
+}
+
+/* The space after the opening sentence comes only from the panel. This rule wins over the margins of the components. */
+.sl-markdown-content > :first-child {
+  margin-top: 0;
+}
+/* The first title of a page has the same space above it as the others. The panel gives the rest. */
+.sl-markdown-content > .level-h2:first-child {
+  margin-top: --spacing(3);
+}
+
+.expressive-code .frame:not(.is-terminal) pre {
+  /* Expressive Code adds the width of the border to its own radius. */
+  border-radius: var(--nudge-radius);
+  background: var(--nudge-code) !important;
+}
+
+/*
+ * The next row of a broken line starts under its own indent. The indent of a line such as "    ^^^^"
+ * can be wider than a phone, so it has a limit.
+ */
+.expressive-code pre.wrap .ec-line .code {
+  --indent: min(var(--ecIndent, 0ch), 10ch);
+  padding-inline-start: calc(var(--indent) + var(--ec-codePadInl));
+  text-indent: calc(-1 * var(--indent));
+}
+
+.expressive-code pre {
+  tab-size: 4;
+}
+
+/* The header of a terminal is hidden, so its button stands as high as the button of the other blocks. */
+.expressive-code .frame.is-terminal {
+  --button-spacing: 0.4rem;
+}
+.expressive-code .frame:not(:has(.copy)) .ec-line .code {
+  padding-inline-end: var(--ec-codePadInl);
+}
+/* Without a mouse, the copy button always shows. It is 2.5rem wide and as high as two lines. */
+@media (hover: none) {
+  .expressive-code :where(.frame:has(.copy) .ec-line:nth-child(-n + 2)) .code {
+    padding-inline-end: calc(2.5rem + var(--ec-codePadInl));
+  }
+}
+
+/* Paper is white, so the code takes the colors of the light theme, which --1 holds. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+  .page > .header {
+    height: auto;
+  }
+  /* This row is fixed on the screen, so on paper it covers the title. */
+  mobile-starlight-toc {
+    display: none;
+  }
+  .sl-heading-wrapper {
+    break-after: avoid;
+  }
+  .expressive-code {
+    --ec-codeFg: var(--sl-color-white) !important;
+  }
+  .expressive-code .ec-line span[style^='--'] {
+    color: var(--1, inherit) !important;
+  }
+}
+
+/*
+ * High contrast: the system replaces the colors, so a transparent border shows and a yellow
+ * background does not.
+ */
+@media (forced-colors: active) {
+  .expressive-code .ec-line .code {
+    border-color: Canvas !important;
+  }
+  mark {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  :is(nav.sections a, .sidebar-content :is(summary, a)):not(:hover, [aria-current]) {
+    border-color: Canvas;
+  }
+  /* The system would paint the text of a picker over its icon. */
+  .tools select {
+    forced-color-adjust: none;
+  }
+  nav.sections a[aria-current],
+  .sidebar-content a[aria-current='page'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    --nudge-focus: CanvasText;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* What a terminal shows has a dashed border, so that nobody takes it for code to write. */
+.expressive-code .frame.is-terminal .header {
+  display: none;
+}
+.expressive-code .frame.is-terminal pre {
+  border: var(--nudge-border) dashed var(--nudge-line) !important;
+  border-radius: var(--nudge-radius) !important;
+  background: var(--nudge-surface) !important;
+}

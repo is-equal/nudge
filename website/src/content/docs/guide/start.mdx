@@ -1,0 +1,71 @@
+---
+title: "Set up a project"
+description: "Install the `nudge` program, add the plugin to your agent tool, and ask for the setup."
+---
+
+You need a project and one of these tools: Claude Code, Codex or Antigravity.
+
+## 1. Install the program
+
+The script downloads the program from the GitHub release, checks it against the published SHA-256 list and puts it in a folder of yours. It does not change your PATH or your shell profile. If the folder is not in the PATH, it tells you how to add it.
+
+On macOS and Linux, into `~/.local/bin`:
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/is-equal/nudge/main/install.sh
+less install.sh
+sh install.sh
+```
+
+On Windows, into `%LOCALAPPDATA%\Programs\nudge\bin`:
+
+```powershell
+irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 -OutFile install.ps1
+Get-Content install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+The second line opens the script, so you read it before you run it. The script installs three programs: `nudge`, and the two optional [MCP servers](/mcp/). To install only the first, run `sh install.sh nudge`.
+
+## 2. Add the plugin
+
+In Claude Code:
+
+```text
+/plugin marketplace add is-equal/nudge
+/plugin install nudge@nudge
+```
+
+For Codex, in the terminal:
+
+```bash
+codex plugin marketplace add is-equal/nudge
+codex plugin add nudge@nudge
+```
+
+For Antigravity, in the terminal:
+
+```bash
+agy plugin install https://github.com/is-equal/nudge
+```
+
+The plugin brings the [four skills](/guide/skills/). The rules come in the next step, because they live in your project.
+
+## 3. Ask for the setup
+
+Open the agent tool in your project. In Claude Code, type `/nudge:setup`. In the other tools, ask for the setup skill of nudge.
+
+1. The agent reads the project. It runs no build and no install.
+2. It asks what it did not find, and which options you want.
+3. It shows the full diff.
+4. It writes only after your OK, and then runs the doctor.
+
+Commit the files that it wrote. A person without the plugin also gets the rules, because the rules are files of the project.
+
+## Update later
+
+To update the program, run the install script again. After the plugin updates, ask for the [update skill](/guide/skills/#update) in each project.
+
+## Remove it
+
+Nothing in your code depends on nudge. Uninstall the plugin in your agent tool, delete the programs from the install folder, and keep or delete the agent files of the project.

@@ -1,0 +1,69 @@
+---
+title: "Files: check, preview and undo"
+description: "`filesystem-mcp` refuses to replace a file that changed after the agent read it, and keeps a backup of each change."
+---
+
+## A change that you made is not lost
+
+The agent reads a file and gets its SHA-256, a number that changes with the content. To replace the file, it must send that number back. If you saved the file in between, the call fails and writes nothing:
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+An edit of one part does not need the number. The old text must be in the file, exactly.
+
+## Each change has a backup
+
+The answer gives the name of the backup:
+
+```json
+{
+  "summary": "1 of 1 changes applied; undo with filesystem_restore_backup bk_…",
+  "data": { "reversible": true, "rolled_back": false }
+}
+```
+
+With that name, `filesystem_restore_backup` puts the files back:
+
+```json
+{
+  "success": true,
+  "summary": "Restored 1 paths and removed 0"
+}
+```
+
+A backup is temporary. By default, it stays for 24 hours, up to 20 per project and 100 MiB in total. It covers what git does not have yet. It does not replace git.
+
+## Many changes, all or none
+
+One call can write, edit, move, copy and delete several files. If one change fails, the server puts the earlier ones back. `filesystem_preview_changes` shows the result first, and changes nothing.
+
+## The tools
+
+| Tool | What it does |
+|---|---|
+| `filesystem_read_files` | Reads files, whole or by lines |
+| `filesystem_list_directory` | Lists a folder |
+| `filesystem_get_metadata` | Says if a path exists, with its size and time |
+| `filesystem_search` | Finds files by name, or lines by text or regex |
+| `filesystem_diff` | Compares two files or folders |
+| `filesystem_preview_changes` | Shows what a change would do |
+| `filesystem_list_backups` | Lists the backups |
+| `filesystem_apply_changes` | Writes, edits, moves, copies and deletes |
+| `filesystem_replace` | Replaces a text in many files, after a preview |
+| `filesystem_restore_backup` | Undoes a change |
+
+The first seven only read. To offer only those, start the server with `--profile read`.
+
+## What it does not do
+
+- It does not read images, PDFs or notebooks. The agent uses its own tools for them.
+- It does not open the `.git` folder. That is the work of [`git-mcp`](/mcp/git/).
+- It does not see a change made by a shell command, so there is no backup of it.
+
+[All the options, in the repository](https://github.com/is-equal/nudge/blob/main/docs/mcp/filesystem-mcp.md)

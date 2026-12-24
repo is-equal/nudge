@@ -1,0 +1,263 @@
+---
+title: "Pon a tus agentes de código en línea"
+description: "nudge es un kit pequeño de reglas simples y cuatro skills para Claude Code, Codex y Antigravity. Copia las reglas a tu proyecto y muestra cuando una copia cambia."
+template: splash
+hero: {}
+---
+
+import Button from '~/components/Button.astro'
+import Band from '~/components/home/Band.astro'
+import Drift from '~/components/home/Drift.astro'
+import Opening from '~/components/home/Opening.astro'
+import Reason from '~/components/home/Reason.astro'
+import Reasons from '~/components/home/Reasons.astro'
+import Sides from '~/components/home/Sides.astro'
+
+<Opening
+  title="Pon a tus agentes de código en línea"
+  mark="en línea"
+  lead="nudge es un kit pequeño de reglas simples y cuatro skills para Claude Code, Codex y Antigravity. Las reglas viven en tu proyecto. Cuando una copia cambia, nudge muestra la diferencia y la devuelve a su lugar después de tu OK."
+>
+  <Fragment slot="actions">
+    <Button href="/es/guide/start/" tone="strong">Configurar un proyecto</Button>
+    <Button href="#limits">Ver lo que no hace</Button>
+  </Fragment>
+  <Drift title=".claude/rules/" note="las seis reglas del kit" same="igual" differs="diferente" missing="falta" again="Ver de nuevo">
+    <Fragment slot="before">
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+```
+
+    </Fragment>
+    <Fragment slot="after">
+
+```terminal
+$ nudge sync --apply
+added: .claude/rules/dependencies.md
+updated: .claude/rules/testing.md
+```
+
+    </Fragment>
+  </Drift>
+</Opening>
+
+<Band title="Las mismas reglas para tres agentes">
+
+Claude Code lee una carpeta, y Codex y Antigravity leen otra. nudge escribe cada regla una vez y crea los enlaces, así ninguna copia queda vieja.
+
+<Sides>
+<div>
+
+**Dos herramientas o más**
+
+```text
+AGENTS.md
+CLAUDE.md     @AGENTS.md
+.agents/
+  rules/      testing.md…
+  skills/
+.claude/
+  rules       → .agents/rules
+  skills/ship → .agents/skills/ship
+```
+
+</div>
+<div>
+
+**Solo Claude Code**
+
+```text
+CLAUDE.md
+.claude/
+  rules/      testing.md…
+  skills/
+    ship/
+```
+
+Puedes agregar una herramienta después. El setup muestra cada cambio de lugar antes de hacerlo. [Cómo quedan los archivos](/es/guide/tools/)
+
+</div>
+</Sides>
+
+</Band>
+
+<Band title="Cuatro skills, y ninguna escribe sin tu OK">
+
+<Reasons>
+
+<Reason title="setup lee tu proyecto primero" summary="Ver lo que pregunta">
+
+Lee el README, los manifiestos y los archivos de CI. Después pregunta solo lo que no encontró y muestra el diff completo. Nunca inventa un comando. [Lo que pregunta setup](/es/guide/skills/#setup)
+
+<Fragment slot="example">
+
+- ¿Qué agentes usa el proyecto?
+- ¿Declarar el plugin en el proyecto?
+- ¿Qué servidores MCP, y en qué nivel?
+- ¿Proteger los archivos secretos?
+- ¿Registrar los valores de seguridad?
+
+</Fragment>
+</Reason>
+
+<Reason title="update muestra lo que cambió el kit" summary="Ver el ejemplo">
+
+Alguien escribió una meta de cobertura en una regla del kit. El update muestra esa línea y ofrece llevarla a las reglas del proyecto antes de quitarla. [Cómo funciona update](/es/guide/skills/#update)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+@@ -8,7 +8,7 @@
+-Keep the coverage above 90%.
++There is no coverage target. Coverage shows which code ran, not which rule is safe.
+```
+
+</Fragment>
+</Reason>
+
+<Reason title="doctor encuentra el archivo roto" summary="Ver el ejemplo">
+
+Mira solo los archivos de los agentes, no tu código. Con un error sale con 1, así que también sirve en la CI. [Lo que revisa doctor](/es/guide/skills/#doctor)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge doctor ai
+ok     CLAUDE.md: kit block when-to-ask v1
+warn   .claude/rules/dependencies.md: the kit rule is not in the project; run the update skill
+error  CLAUDE.md: broken link .claude/rules/dependencies.md
+3 errors, 2 warnings
+```
+
+</Fragment>
+</Reason>
+
+<Reason title="explain verifica antes de escribir" summary="Ver el ejemplo">
+
+Explica un plan, un cambio o el proyecto, y empieza por un diagrama. Lee el código detrás de cada frase, y un comando encuentra los enlaces que no llevan a ninguna parte. [Lo que hace explain](/es/guide/skills/#explain)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge explain check-links
+docs/README.md:3: prices.md: missing file
+docs/README.md:3: pay.md#cards: missing anchor
+```
+
+</Fragment>
+</Reason>
+
+</Reasons>
+
+</Band>
+
+<Band title="Archivos y git, con camino de vuelta" tone="soft">
+
+Dos servidores MCP son opcionales. Las skills funcionan sin ellos. Le dan al agente herramientas de archivos y de git que verifican antes y saben deshacer.
+
+<Sides>
+<div>
+
+**Guardaste el archivo mientras el agente trabajaba.** La escritura del agente se detiene, y tu texto queda.
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+[Archivos: verificar, previsualizar y deshacer](/es/mcp/filesystem/)
+
+</div>
+<div>
+
+**El merge tiene un conflicto.** El agente lo sabe antes de que empiece el merge, y nada cambió en el repositorio.
+
+```json
+{
+  "summary": "Merge of sale would change 1 file(s), conflict in 1",
+  "data": {
+    "can_fast_forward": false,
+    "conflicts": ["src/price.js"]
+  }
+}
+```
+
+[Git: primero la vista previa, después la acción](/es/mcp/git/)
+
+</div>
+</Sides>
+
+</Band>
+
+<Band id="limits" title="Lo que nudge no hace">
+<dl>
+<div>
+<dt>No obliga a un agente</dt>
+<dd>
+
+Una regla es texto, y un agente puede ignorarla. Para una regla que nunca puede fallar, usa una prueba, la CI o un permiso.
+
+</dd>
+</div>
+<div>
+<dt>No es un sandbox</dt>
+<dd>
+
+Los servidores MCP rechazan los archivos secretos. Un comando en la terminal todavía puede leerlos.
+
+</dd>
+</div>
+<div>
+<dt>No conoce tu proyecto</dt>
+<dd>
+
+El kit trae el método. Los datos del proyecto son tuyos, y setup solo te ayuda a escribirlos.
+
+</dd>
+</div>
+<div>
+<dt>No cubre todos los agentes</dt>
+<dd>
+
+Tres están probados: Claude Code, Codex y Antigravity.
+
+</dd>
+</div>
+<div>
+<dt>Todavía no llega a la versión 1.0</dt>
+<dd>
+
+Los comandos y los formatos de archivo todavía pueden cambiar entre versiones.
+
+</dd>
+</div>
+<div>
+<dt>Quizás no lo necesites</dt>
+<dd>
+
+Si una página de instrucciones ya te funciona, quédate con ella.
+
+</dd>
+</div>
+</dl>
+
+[Los límites, con más detalle](/es/guide/limits/)
+
+</Band>
+
+<Band title="Instálalo y escribe un comando" tone="loud">
+
+Instalas el programa `nudge` una vez por computadora y el plugin en tu agente. Después pides el setup. Tu proyecto no cambia hasta que aceptas el diff.
+
+<Button href="/es/guide/start/" tone="strong">Configurar un proyecto</Button>
+
+</Band>

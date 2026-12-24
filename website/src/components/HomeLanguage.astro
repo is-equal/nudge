@@ -1,0 +1,24 @@
+---
+// Sends a visitor of the English home page to the language that they chose, or to the one of the browser.
+// Only the home page, because a link to another page must open in the language in which it was sent.
+import { base, locales } from '../address.mjs'
+
+const localeOfLanguage = Object.fromEntries(Object.entries(locales).map(([locale, { lang }]) => [lang.slice(0, 2), locale]))
+---
+
+{/* Inline, because the visitor must leave before the page shows. */}
+<script is:inline define:vars={{ home: `${base}/`, localeOfLanguage }}>
+  const savedLocale = () => {
+    try {
+      return localStorage.getItem('nudge-language')
+    } catch {}
+  }
+  const browserLocale = () => navigator.languages.map((tag) => localeOfLanguage[tag.slice(0, 2).toLowerCase()]).find(Boolean)
+
+  // A click on the logo of an English page stays in English.
+  const cameFromTheWebsite = document.referrer.startsWith(location.origin + home)
+  const locale = savedLocale() ?? browserLocale() ?? 'root'
+  if (!cameFromTheWebsite && Object.values(localeOfLanguage).includes(locale) && locale !== 'root') {
+    location.replace(`${home}${locale}/${location.search}${location.hash}`)
+  }
+</script>

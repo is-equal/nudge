@@ -1,0 +1,61 @@
+---
+title: "Git: primero la vista previa, después la acción"
+description: "`git-mcp` muestra los conflictos de un merge antes del merge y rechaza las acciones difíciles de deshacer."
+---
+
+## El conflicto aparece antes del merge
+
+Una vista previa no cambia nada en el repositorio:
+
+```json
+{
+  "summary": "Merge of sale would change 1 file(s), conflict in 1",
+  "data": {
+    "can_fast_forward": false,
+    "conflicts": ["src/price.js"]
+  }
+}
+```
+
+La respuesta real también trae los commits, los archivos y un `state_token`. El merge necesita ese token. Si el repositorio cambió después de la vista previa, el merge no empieza. Un rebase y una recuperación funcionan igual.
+
+## Algunas acciones te necesitan
+
+Estas llamadas fallan hasta que inicias el servidor con `--allow-destructive`:
+
+- un push forzado;
+- el amend de un commit que ya está en el remoto;
+- el rebase de commits publicados;
+- borrar una rama que no pasó por un merge;
+- mover la rama actual en una recuperación;
+- quitar un worktree con cambios o archivos ignorados.
+
+## Tu git sigue siendo tuyo
+
+El servidor ejecuta el git de tu computadora, con tu configuración. Tu firma y tus hooks funcionan como en la terminal, y ninguna opción los apaga. Si la firma necesita tu aprobación, la llamada la espera.
+
+## Dos agentes, un archivo
+
+Con `patch`, `git_create_commit` hace commit solo de algunas partes de un archivo. Así, dos agentes pueden hacer commit cada uno de sus cambios en el mismo archivo.
+
+## Las herramientas
+
+Son 44: 18 de lectura y 26 de escritura.
+
+| Grupo | Ejemplos |
+|---|---|
+| Estado e historial | `git_get_status`, `git_get_log`, `git_get_diff`, `git_search_history` |
+| Ramas y commits | `git_create_branch`, `git_stage_files`, `git_create_commit` |
+| Merge y rebase | `git_preview_merge`, `git_execute_merge`, `git_cherry_pick`, `git_revert` |
+| Conflictos | `git_get_conflicts`, `git_resolve_conflicts`, `git_abort_operation` |
+| Recuperación | `git_preview_recovery`, `git_execute_recovery` |
+| Remotos | `git_fetch`, `git_pull`, `git_push` |
+| Stashes, tags, worktrees | `git_save_stash`, `git_create_tag`, `git_add_worktree` |
+
+## Lo que no hace
+
+- No impide un comando `git` en la terminal.
+- No abre pull requests. Usa la herramienta de tu servicio de git.
+- No reemplaza las reglas de tu remoto. Protege también allí la rama principal.
+
+[Todas las herramientas y opciones, en el repositorio, en inglés](https://github.com/is-equal/nudge/blob/main/docs/mcp/git-mcp.md)

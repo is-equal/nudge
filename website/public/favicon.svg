@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-73.7 -153.3 233.6 233.6" role="img" aria-label="nudge" stroke-linejoin="round">
+  <defs>
+    <g id="s">
+      <path d="M77 -112a27 27 0 1 1 54 0a27 27 0 1 1 -54 0Z"/>
+      <path d="M13 -56.5L123.2 -31.2A32 32 0 0 1 123.2 31.2L13 56.5A58 58 0 1 1 13 -56.5Z" transform="rotate(-26)"/>
+    </g>
+  </defs>
+  <g fill="#fff" stroke="#fff" stroke-width="28">
+    <use href="#s" x="0" y="0"/>
+    <use href="#s" x="2" y="2"/>
+    <use href="#s" x="4" y="4"/>
+    <use href="#s" x="6" y="6"/>
+    <use href="#s" x="8" y="8"/>
+  </g>
+  <g fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16">
+    <use href="#s" x="0" y="0"/>
+    <use href="#s" x="2" y="2"/>
+    <use href="#s" x="4" y="4"/>
+    <use href="#s" x="6" y="6"/>
+    <use href="#s" x="8" y="8"/>
+  </g>
+  <g stroke="#1a1a1a" stroke-width="16" paint-order="stroke">
+    <path d="M77 -112a27 27 0 1 1 54 0a27 27 0 1 1 -54 0Z" fill="#8fb8ff"/>
+    <path d="M13 -56.5L123.2 -31.2A32 32 0 0 1 123.2 31.2L13 56.5A58 58 0 1 1 13 -56.5Z" transform="rotate(-26)" fill="#ff5147"/>
+    <path d="M-24 0a24 24 0 1 1 48 0a24 24 0 1 1 -48 0Z" fill="#ffd84d"/>
+  </g>
+</svg>

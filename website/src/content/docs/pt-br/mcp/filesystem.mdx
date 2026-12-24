@@ -1,0 +1,69 @@
+---
+title: "Arquivos: conferir, prever e desfazer"
+description: "O `filesystem-mcp` se recusa a substituir um arquivo que mudou depois que o agente leu, e guarda um backup de cada mudança."
+---
+
+## Uma mudança sua não se perde
+
+O agente lê um arquivo e recebe o SHA-256 dele, um número que muda com o conteúdo. Para substituir o arquivo, ele precisa mandar esse número de volta. Se você salvou o arquivo nesse meio-tempo, a chamada falha e não grava nada:
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+A edição de um trecho não precisa do número. O texto antigo precisa estar no arquivo, exatamente igual.
+
+## Cada mudança tem um backup
+
+A resposta traz o nome do backup:
+
+```json
+{
+  "summary": "1 of 1 changes applied; undo with filesystem_restore_backup bk_…",
+  "data": { "reversible": true, "rolled_back": false }
+}
+```
+
+Com esse nome, `filesystem_restore_backup` devolve os arquivos:
+
+```json
+{
+  "success": true,
+  "summary": "Restored 1 paths and removed 0"
+}
+```
+
+Um backup é temporário. Por padrão, ele fica por 24 horas, com até 20 por projeto e 100 MiB no total. Ele cobre o que o git ainda não tem. Ele não substitui o git.
+
+## Muitas mudanças, todas ou nenhuma
+
+Uma chamada pode gravar, editar, mover, copiar e apagar vários arquivos. Se uma mudança falha, o servidor desfaz as anteriores. `filesystem_preview_changes` mostra o resultado antes e não muda nada.
+
+## As ferramentas
+
+| Ferramenta | O que faz |
+|---|---|
+| `filesystem_read_files` | Lê arquivos, inteiros ou por linhas |
+| `filesystem_list_directory` | Lista uma pasta |
+| `filesystem_get_metadata` | Diz se um caminho existe, com tamanho e data |
+| `filesystem_search` | Acha arquivos pelo nome, ou linhas por texto ou regex |
+| `filesystem_diff` | Compara dois arquivos ou duas pastas |
+| `filesystem_preview_changes` | Mostra o que uma mudança faria |
+| `filesystem_list_backups` | Lista os backups |
+| `filesystem_apply_changes` | Grava, edita, move, copia e apaga |
+| `filesystem_replace` | Troca um texto em muitos arquivos, depois de uma prévia |
+| `filesystem_restore_backup` | Desfaz uma mudança |
+
+As sete primeiras só leem. Para oferecer só essas, inicie o servidor com `--profile read`.
+
+## O que ele não faz
+
+- Ele não lê imagens, PDFs nem notebooks. O agente usa as ferramentas dele para isso.
+- Ele não abre a pasta `.git`. Esse é o trabalho do [`git-mcp`](/pt-br/mcp/git/).
+- Ele não vê uma mudança feita por um comando no terminal, então não há backup dela.
+
+[Todas as opções, no repositório, em inglês](https://github.com/is-equal/nudge/blob/main/docs/mcp/filesystem-mcp.md)

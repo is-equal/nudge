@@ -1,0 +1,19 @@
+---
+// Inline, because the theme must be set before the page shows.
+---
+
+<script is:inline>
+  window.showTheme = () => {
+    let choice
+    try {
+      choice = localStorage.getItem('starlight-theme')
+    } catch {}
+    const light = matchMedia('(prefers-color-scheme: light)').matches
+    const theme = choice || (light ? 'light' : 'dark')
+    const root = document.documentElement
+    // Starlight and the code blocks know only light and dark, so warm is light with a tone.
+    root.dataset.theme = theme === 'dark' ? 'dark' : 'light'
+    root.dataset.tone = theme
+  }
+  showTheme()
+</script>

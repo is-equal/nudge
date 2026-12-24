@@ -1,0 +1,39 @@
+---
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro'
+import SidebarSublist from '@astrojs/starlight/components/SidebarSublist.astro'
+import RepositoryLink from '~/components/RepositoryLink.astro'
+import SectionLinks from '~/components/SectionLinks.astro'
+import SiteSettings from '~/components/SiteSettings.astro'
+
+// The home has no list.
+const { sidebar } = Astro.locals.starlightRoute
+---
+
+<SectionLinks class="md:hidden" />
+{sidebar.length > 0 && <SidebarPersister><SidebarSublist sublist={sidebar} /></SidebarPersister>}
+<div class="about md:hidden"><RepositoryLink /></div>
+<div class="settings md:hidden"><SiteSettings /></div>
+
+{/* Inline, because the menu must be in its place before the page shows. */}
+<script is:inline>
+  {
+    const menu = document.getElementById('starlight__sidebar')
+    const current = menu.querySelector('[aria-current="page"]')
+    // scrollIntoView can also move the page.
+    const showCurrentPage = () => {
+      // The menu of a phone is closed, or the reader closed the group of the page.
+      if (!current?.offsetHeight) return
+      // On a phone, the parts of the website and the settings stay over the list.
+      const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(menu)
+      const first = parseFloat(scrollPaddingTop) || 0
+      const last = menu.clientHeight - (parseFloat(scrollPaddingBottom) || 0)
+      const top = current.getBoundingClientRect().top - menu.getBoundingClientRect().top
+      const isInView = top >= first && top + current.offsetHeight <= last
+      if (!isInView) menu.scrollTop += top - (first + last - current.offsetHeight) / 2
+    }
+    showCurrentPage()
+    menu.addEventListener('toggle', ({ newState }) => {
+      if (newState === 'open') showCurrentPage()
+    })
+  }
+</script>

@@ -1,0 +1,9 @@
+{/* One column: PageSidebar.astro is a row at the top of the page. */}
+<slot name="right-sidebar" />
+<div class="main-pane" id="page-content"><slot /></div>
+
+<style>
+  .main-pane {
+    isolation: isolate;
+  }
+</style>

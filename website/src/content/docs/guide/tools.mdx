@@ -1,0 +1,49 @@
+---
+title: "Claude Code, Codex and Antigravity"
+description: "Each tool reads its own files. nudge writes one source, and adds only the links that a tool needs."
+---
+
+## Two arrangements
+
+If the project uses only Claude Code, everything stays in the files of Claude Code:
+
+```text
+CLAUDE.md
+.claude/
+  rules/      testing.md…
+  skills/
+    ship/
+```
+
+With another tool, or more than one, the source is `AGENTS.md` and `.agents/`. Claude Code gets links to it:
+
+```text
+AGENTS.md
+CLAUDE.md     @AGENTS.md
+.agents/
+  rules/      testing.md…
+  skills/
+.claude/
+  rules       → .agents/rules
+  skills/ship → .agents/skills/ship
+```
+
+`ship` is an example of a skill of your project. The skills of nudge do not go into these folders, because the plugin has them.
+
+## What each tool reads
+
+| Tool | Instruction file | Rules and skills | What setup adds |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md` | `.claude/rules/`, `.claude/skills/` | `CLAUDE.md` with `@AGENTS.md`, and the links |
+| Codex | `AGENTS.md` | `.agents/skills/`; it opens a rule through the table in `AGENTS.md` | Nothing |
+| Antigravity | `AGENTS.md` | `.agents/rules/`, `.agents/skills/` | Nothing |
+
+The line `Agent tools: ...` in the instruction file records your choice. Doctor checks only the files of those tools.
+
+## Add or remove a tool
+
+Run the setup again and say which tool changes. If the arrangement changes, setup shows each move and each link before it does it. In a git project it uses `git mv`, so git can follow the files.
+
+## Another agent
+
+An agent that reads `AGENTS.md` can use the rules, because they are plain Markdown. Only these three tools are tested, and only they have setup steps.

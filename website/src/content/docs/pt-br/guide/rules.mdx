@@ -1,0 +1,64 @@
+---
+title: "As regras no seu projeto"
+description: "Seis arquivos curtos dizem como escrever, testar e proteger código em qualquer linguagem. O seu projeto põe os fatos dele."
+---
+
+## Seis regras genéricas
+
+O setup copia estes arquivos para o seu projeto. Eles estão em inglês:
+
+| Arquivo | O que diz, numa linha |
+|---|---|
+| [`principles.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/principles.md) | Uma pessoa lê o código rápido: o fluxo principal vai de cima para baixo |
+| [`writing.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/writing.md) | Frases curtas e diretas, e um nome só para cada coisa |
+| [`testing.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/testing.md) | Um teste protege uma regra de negócio ou de segurança, não um número de cobertura |
+| [`security.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/security.md) | Como o código, as ações do agente e os arquivos secretos ficam seguros |
+| [`dependencies.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/dependencies.md) | O que verificar antes de incluir ou atualizar código de outras pessoas |
+| [`agent-instructions.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/agent-instructions.md) | Onde mora uma instrução para um agente, e como escrevê-la |
+
+Elas não citam linguagem nem framework. As de princípios, testes, segurança e dependências listam as fontes, como OWASP e NIST.
+
+## Quem é dono de cada linha
+
+As regras genéricas e os blocos marcados são do kit. Um bloco tem nome e versão:
+
+```markdown
+<!-- nudge:begin handoff v1 -->
+## Handoff
+
+Read `HANDOFF.md` when you start, if it exists. Update it at the end of each task and before
+each commit, in the form of the rule file `agent-instructions.md`, section "HANDOFF.md".
+<!-- nudge:end handoff -->
+```
+
+Tudo fora dos blocos é do seu projeto. O nudge não muda essa parte, a não ser num diff que você aceita.
+
+## Ponha a sua regra num arquivo seu
+
+Não edite uma regra genérica, porque o próximo [update](/pt-br/guide/skills/#update) tira a edição. Escolha o lugar pelo que a instrução cobre:
+
+| Ela vale para | Ponha em |
+|---|---|
+| Só este projeto | O arquivo de instruções, `AGENTS.md` ou `CLAUDE.md` |
+| Uma linguagem ou um tipo de arquivo | Um arquivo de regra novo, com `paths:` |
+| Um procedimento que se repete | Uma skill |
+| Um detalhe de uma parte do sistema | A documentação dessa parte |
+
+Uma regra com `paths:` diz quais arquivos ela cobre. Esta vale só para testes em Go:
+
+```markdown
+---
+paths:
+  - "**/*_test.go"
+trigger: model_decision
+description: How to write the Go tests of this project.
+---
+
+# Go tests
+
+Use a table of cases only when each case runs the same steps.
+```
+
+## Uma regra não é um cadeado
+
+Um agente pode ler uma regra e mesmo assim não segui-la. Se um erro é grave, inclua uma verificação que não depende do agente, como um teste, um job de CI ou uma [permissão](/pt-br/mcp/secret-files/).

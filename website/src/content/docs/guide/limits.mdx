@@ -1,0 +1,30 @@
+---
+title: "What nudge does not do"
+description: "Where the kit ends, what is not tested, and when you do not need it."
+---
+
+## It guides, and does not enforce
+
+A rule, a skill and a line in `AGENTS.md` are text. A model can skip them, mainly in a long session. nudge makes the text short, puts it in the right place and keeps it up to date. It does not measure if an agent follows it.
+
+For what must never happen, use a barrier: a test, a CI job, a protected branch, a permission or a sandbox.
+
+## A shell command goes around the MCP servers
+
+The [MCP servers](/mcp/) protect only the calls that go through them. An agent with a shell can still run `cat .env` or `git push --force`. A rule such as `Bash(git *)` in Claude Code points the agent to the git tools, but `sh -c "git ..."` gets past it.
+
+## What is not tested
+
+| Part | State |
+|---|---|
+| Agent tools | Claude Code, Codex and Antigravity are tested, no other |
+| Windows | The programs are built for it. The lock between two servers was compiled, and never ran on a Windows computer |
+| Doctor | It checks the agent files only. Checks of docs, code and tests do not exist yet |
+
+nudge is before version 1.0, so a command or a format can change. The [releases](https://github.com/is-equal/nudge/releases) say what changed.
+
+## When you do not need it
+
+- One page of instructions already works for you.
+- Your team wants its own text for every rule. The kit rules come whole, and the update brings the text of the kit back.
+- You want a guarantee, and not guidance. Use a sandbox and permissions first.

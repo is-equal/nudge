@@ -1,0 +1,263 @@
+---
+title: "Nudge your coding agents into line"
+description: "nudge is a small kit of plain rules and four skills for Claude Code, Codex and Antigravity. It copies the rules into your project and shows when a copy changes."
+template: splash
+hero: {}
+---
+
+import Button from '~/components/Button.astro'
+import Band from '~/components/home/Band.astro'
+import Drift from '~/components/home/Drift.astro'
+import Opening from '~/components/home/Opening.astro'
+import Reason from '~/components/home/Reason.astro'
+import Reasons from '~/components/home/Reasons.astro'
+import Sides from '~/components/home/Sides.astro'
+
+<Opening
+  title="Nudge your coding agents into line"
+  mark="into line"
+  lead="nudge is a small kit of plain rules and four skills for Claude Code, Codex and Antigravity. The rules live in your project. When a copy changes, nudge shows the difference and puts it back after your OK."
+>
+  <Fragment slot="actions">
+    <Button href="/guide/start/" tone="strong">Set up a project</Button>
+    <Button href="#limits">See what it does not do</Button>
+  </Fragment>
+  <Drift title=".claude/rules/" note="the six rules of the kit" same="same" differs="differs" missing="missing" again="Play again">
+    <Fragment slot="before">
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+```
+
+    </Fragment>
+    <Fragment slot="after">
+
+```terminal
+$ nudge sync --apply
+added: .claude/rules/dependencies.md
+updated: .claude/rules/testing.md
+```
+
+    </Fragment>
+  </Drift>
+</Opening>
+
+<Band title="One set of rules, three agent tools">
+
+Claude Code reads one folder, and Codex and Antigravity read another. nudge writes each rule once and links it, so no copy goes out of date.
+
+<Sides>
+<div>
+
+**Two tools or more**
+
+```text
+AGENTS.md
+CLAUDE.md     @AGENTS.md
+.agents/
+  rules/      testing.md…
+  skills/
+.claude/
+  rules       → .agents/rules
+  skills/ship → .agents/skills/ship
+```
+
+</div>
+<div>
+
+**Only Claude Code**
+
+```text
+CLAUDE.md
+.claude/
+  rules/      testing.md…
+  skills/
+    ship/
+```
+
+You can add a tool later. Setup shows each move before it makes it. [How the files are arranged](/guide/tools/)
+
+</div>
+</Sides>
+
+</Band>
+
+<Band title="Four skills, and none writes without your OK">
+
+<Reasons>
+
+<Reason title="setup reads your project first" summary="See what it asks">
+
+It reads the README, the manifests and the CI files. Then it asks only what it did not find, and shows the full diff. It never invents a command. [What setup asks](/guide/skills/#setup)
+
+<Fragment slot="example">
+
+- Which agent tools does the project use?
+- Declare the plugin in the project?
+- Which MCP servers, and at which level?
+- Protect the secret files?
+- Record the security values?
+
+</Fragment>
+</Reason>
+
+<Reason title="update shows what the kit changed" summary="See the example">
+
+Someone wrote a coverage target into a rule of the kit. The update shows that line, and offers to move it to the rules of the project before it goes. [How the update works](/guide/skills/#update)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge sync --check
+missing: .claude/rules/dependencies.md
+differs: .claude/rules/testing.md
+@@ -8,7 +8,7 @@
+-Keep the coverage above 90%.
++There is no coverage target. Coverage shows which code ran, not which rule is safe.
+```
+
+</Fragment>
+</Reason>
+
+<Reason title="doctor finds the broken file" summary="See the example">
+
+It looks at the agent files only, not at your code. It exits with 1 on an error, so it also works in CI. [What doctor checks](/guide/skills/#doctor)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge doctor ai
+ok     CLAUDE.md: kit block when-to-ask v1
+warn   .claude/rules/dependencies.md: the kit rule is not in the project; run the update skill
+error  CLAUDE.md: broken link .claude/rules/dependencies.md
+3 errors, 2 warnings
+```
+
+</Fragment>
+</Reason>
+
+<Reason title="explain checks before it writes" summary="See the example">
+
+It explains a plan, a change or the project, with a diagram first. It reads the code behind each statement, and a command finds the links that lead nowhere. [What explain does](/guide/skills/#explain)
+
+<Fragment slot="example">
+
+```terminal
+$ nudge explain check-links
+docs/README.md:3: prices.md: missing file
+docs/README.md:3: pay.md#cards: missing anchor
+```
+
+</Fragment>
+</Reason>
+
+</Reasons>
+
+</Band>
+
+<Band title="Files and git, with a way back" tone="soft">
+
+Two MCP servers are optional. The skills work without them. They give the agent file tools and git tools that check first and can undo.
+
+<Sides>
+<div>
+
+**You saved the file while the agent was working.** The agent's write stops, and your text stays.
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+[Files: check, preview and undo](/mcp/filesystem/)
+
+</div>
+<div>
+
+**The merge has a conflict.** The agent knows it before the merge starts, and nothing in the repository changed.
+
+```json
+{
+  "summary": "Merge of sale would change 1 file(s), conflict in 1",
+  "data": {
+    "can_fast_forward": false,
+    "conflicts": ["src/price.js"]
+  }
+}
+```
+
+[Git: preview, then do it](/mcp/git/)
+
+</div>
+</Sides>
+
+</Band>
+
+<Band id="limits" title="What nudge does not do">
+<dl>
+<div>
+<dt>It does not force an agent</dt>
+<dd>
+
+A rule is text, and an agent can ignore it. For a rule that must never fail, use a test, CI or a permission.
+
+</dd>
+</div>
+<div>
+<dt>It is not a sandbox</dt>
+<dd>
+
+The MCP servers refuse the secret files. A shell command can still read them.
+
+</dd>
+</div>
+<div>
+<dt>It does not know your project</dt>
+<dd>
+
+The kit has the method. The facts about your project are yours, and setup only helps you write them.
+
+</dd>
+</div>
+<div>
+<dt>It does not cover every agent</dt>
+<dd>
+
+Three tools are tested: Claude Code, Codex and Antigravity.
+
+</dd>
+</div>
+<div>
+<dt>It is not at version 1.0</dt>
+<dd>
+
+Commands and file formats can still change between versions.
+
+</dd>
+</div>
+<div>
+<dt>You may not need it</dt>
+<dd>
+
+If one page of instructions already works for you, keep it.
+
+</dd>
+</div>
+</dl>
+
+[The limits, with more detail](/guide/limits/)
+
+</Band>
+
+<Band title="Install it, then type one command" tone="loud">
+
+You install the `nudge` program once per computer and the plugin in your agent tool. Then you ask for the setup. Your project does not change until you accept the diff.
+
+<Button href="/guide/start/" tone="strong">Set up a project</Button>
+
+</Band>

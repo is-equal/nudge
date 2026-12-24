@@ -1,0 +1,144 @@
+---
+// A page in src/content/docs would also become /pt-br/404/ and /es/404/, and no server uses those.
+import { Code } from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import { getCollection } from 'astro:content'
+import { base, locales } from '~/address.mjs'
+import Button from '~/components/Button.astro'
+import { localeOfPath } from '~/missing-page.mjs'
+import missingPageCode from '~/missing-page.mjs?raw'
+
+// The page is one for the three languages. Without JavaScript, it shows the three texts.
+const texts = {
+  root: {
+    title: 'Page not found',
+    text: 'There is no page at this address. It may have a typo, or the page may have moved.',
+    home: 'Home page',
+    guide: 'Guide',
+    mcp: 'MCP servers',
+    search: 'Search',
+  },
+  'pt-br': {
+    title: 'Página não encontrada',
+    text: 'Não há nenhuma página neste endereço. Ele pode ter um erro de digitação, ou a página pode ter mudado de lugar.',
+    home: 'Página inicial',
+    guide: 'Guia',
+    mcp: 'Servidores MCP',
+    search: 'Pesquisar',
+  },
+  es: {
+    title: 'Página no encontrada',
+    text: 'No hay ninguna página en esta dirección. Puede tener un error, o la página puede haber cambiado de lugar.',
+    home: 'Página de inicio',
+    guide: 'Guía',
+    mcp: 'Servidores MCP',
+    search: 'Buscar',
+  },
+}
+
+const parts = Object.entries(texts).map(([locale, text]) => ({
+  ...text,
+  locale,
+  lang: locales[locale as keyof typeof locales].lang,
+  folder: locale === 'root' ? '/' : `/${locale}/`,
+}))
+const names = Object.keys(locales)
+const slugs = (await getCollection('docs')).map(({ id }) => id).filter((id) => localeOfPath(id, names) === 'root' && id !== 'index' && id !== '')
+const data = { base, locales: names, slugs, langs: Object.fromEntries(parts.map(({ locale, lang }) => [locale, lang])), texts }
+
+const frontmatter = {
+  title: texts.root.title,
+  template: 'splash' as const,
+  pagefind: false,
+  head: [
+    { tag: 'meta' as const, attrs: { name: 'robots', content: 'noindex' } },
+    // The page waits for its language, so the English text does not show first.
+    { tag: 'script' as const, content: 'document.documentElement.dataset.waits = ""' },
+  ],
+}
+---
+
+<StarlightPage frontmatter={frontmatter}>
+  <div class="missing not-content" data-page={JSON.stringify(data)}>
+    <Code code="error: there is no page at this address" lang="terminal" />
+    {
+      parts.map(({ locale, lang, folder, text, home, guide, mcp, search }) => (
+        <section class="mt-6" data-locale={locale} lang={lang}>
+          <p class="max-w-[43.5em]">{text}</p>
+          <div class="mt-4 flex flex-wrap gap-4">
+            <Button href={folder} tone="strong">{home}</Button>
+            <Button href={`${folder}guide/start/`}>{guide}</Button>
+            <Button href={`${folder}mcp/`}>{mcp}</Button>
+            <Button data-search data-needs-script>{search}</Button>
+          </div>
+        </section>
+      ))
+    }
+  </div>
+  {/* Inline, because the language and the address must be there before the page shows. */}
+  <script is:inline set:html={missingPageCode.replace(/^export /gm, '')} />
+  <script is:inline>
+    try {
+      const root = document.querySelector('.missing')
+      const { base, locales, slugs, langs, texts } = JSON.parse(root.dataset.page)
+      const path = askedPath(location.pathname, base)
+      const locale = localeOfPath(path, locales)
+
+      const line = root.querySelector('.ec-line')
+      const lineLike = (...parts) => {
+        const copy = line.cloneNode(true)
+        copy.querySelector('.code').replaceChildren(...parts)
+        return copy
+      }
+      const page = closestPage(path, slugs, locales)
+      if (page) {
+        const link = Object.assign(document.createElement('a'), { href: `${base}/${page}/`, textContent: page })
+        line.after(lineLike('did you mean: ', link))
+      }
+      if (path) line.querySelector('.code > span').textContent = `error: there is no page "${shortened(path)}"`
+
+      document.querySelectorAll('[data-locale]').forEach((part) => part.dataset.locale !== locale && part.remove())
+      root.querySelector('[data-search]').addEventListener('click', (event) => {
+        // The search closes with a click outside it, and this click is one.
+        event.stopPropagation()
+        document.querySelector('[data-open-modal]').click()
+      })
+      if (locale !== 'root') translateFrame(texts[locale], `${base}/${locale}/`)
+
+      function translateFrame(text, home) {
+        document.documentElement.lang = document.querySelector('main').lang = langs[locale]
+        document.title = document.title.replace(texts.root.title, text.title)
+        document.querySelector('h1').textContent = text.title
+        for (const link of document.querySelectorAll('.bar .title, nav.sections a')) {
+          link.href = home + link.getAttribute('href').slice(base.length + 1)
+          const key = Object.keys(texts.root).find((name) => texts.root[name] === link.dataset.text)
+          if (key) link.dataset.text = link.textContent = text[key]
+        }
+        const search = document.querySelector('site-search')
+        search.dataset.translations = JSON.stringify({ placeholder: text.search })
+        const button = search.querySelector('[data-open-modal]')
+        button.setAttribute('aria-label', text.search)
+        button.querySelector('span').textContent = text.search
+      }
+    } finally {
+      delete document.documentElement.dataset.waits
+    }
+  </script>
+</StarlightPage>
+
+<style is:global>
+  [data-waits] body {
+    visibility: hidden;
+  }
+  /* The banner and the note of the footer are in English only here. */
+  main p[data-pagefind-ignore] {
+    display: none;
+  }
+  .missing .code {
+    overflow-wrap: anywhere;
+  }
+  .missing .code a {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+</style>

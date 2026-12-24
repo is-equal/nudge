@@ -1,0 +1,64 @@
+---
+title: "The rules in your project"
+description: "Six short files say how to write, test and protect code in any language. Your project adds its own facts."
+---
+
+## Six generic rules
+
+Setup copies these files into your project:
+
+| File | What it says, in one line |
+|---|---|
+| [`principles.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/principles.md) | A person reads the code fast: the main flow reads from top to bottom |
+| [`writing.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/writing.md) | Short, active sentences, and one name for each thing |
+| [`testing.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/testing.md) | A test protects a business rule or a security rule, not a coverage number |
+| [`security.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/security.md) | How code, the agent's own actions and secret files stay safe |
+| [`dependencies.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/dependencies.md) | What to check before you add or update code of other people |
+| [`agent-instructions.md`](https://github.com/is-equal/nudge/blob/main/templates/rules/agent-instructions.md) | Where an instruction for an agent lives, and how to write it |
+
+They name no language and no framework. The principles, testing, security and dependency rules list their sources, such as OWASP and NIST.
+
+## Who owns each line
+
+The generic rules and the marked blocks belong to the kit. A block has a name and a version:
+
+```markdown
+<!-- nudge:begin handoff v1 -->
+## Handoff
+
+Read `HANDOFF.md` when you start, if it exists. Update it at the end of each task and before
+each commit, in the form of the rule file `agent-instructions.md`, section "HANDOFF.md".
+<!-- nudge:end handoff -->
+```
+
+Everything outside the blocks belongs to your project. nudge does not change it, except in a diff that you accept.
+
+## Put your own rule in its own file
+
+Do not edit a generic rule, because the next [update](/guide/skills/#update) takes the edit out. Choose the place by what the instruction covers:
+
+| It applies to | Put it in |
+|---|---|
+| Only this project | The instruction file, `AGENTS.md` or `CLAUDE.md` |
+| One language or file type | A new rule file, with `paths:` |
+| A procedure that repeats | A skill |
+| A detail of one part of the system | The doc of that part |
+
+A rule with `paths:` names the files that it covers. This one is only for tests in Go:
+
+```markdown
+---
+paths:
+  - "**/*_test.go"
+trigger: model_decision
+description: How to write the Go tests of this project.
+---
+
+# Go tests
+
+Use a table of cases only when each case runs the same steps.
+```
+
+## A rule is not a lock
+
+An agent can read a rule and still not follow it. If a mistake is serious, add a check that does not depend on the agent, such as a test, a CI job or a [permission](/mcp/secret-files/).

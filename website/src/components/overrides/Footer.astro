@@ -1,0 +1,30 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro'
+import CopyMarkdown from '~/components/CopyMarkdown.astro'
+
+const texts = {
+  root: 'The terminal output on this website comes from nudge 0.4.0. Long answers are shortened.',
+  'pt-br': 'As saídas de terminal deste site vêm do nudge 0.4.0. As respostas longas estão resumidas.',
+  es: 'Las salidas de terminal de este sitio vienen de nudge 0.4.0. Las respuestas largas están resumidas.',
+}
+const { entry, locale } = Astro.locals.starlightRoute
+const text = texts[(locale ?? 'root') as keyof typeof texts]
+---
+
+<Default><slot /></Default>
+<p data-pagefind-ignore>{text}</p>
+{/* The home has no PageTitle.astro, which has this button on the other pages. */}
+{entry.data.hero && <div class="-mt-4 flex justify-center pb-6"><CopyMarkdown wide /></div>}
+
+<style>
+  p {
+    margin-top: calc(var(--spacing) * 6);
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  :global([data-has-hero]) p {
+    margin: 0;
+    padding: calc(var(--spacing) * 6) var(--sl-content-pad-x);
+    text-align: center;
+  }
+</style>

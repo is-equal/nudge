@@ -1,0 +1,30 @@
+---
+/** The colors and the language. The top bar has them, and on a phone the menu has them. */
+import LanguageSelect from 'virtual:starlight/components/LanguageSelect'
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
+---
+
+<ThemeSelect />
+{/* The 404 page is one for the three languages. */}
+{Astro.locals.starlightRoute.id !== '404' && <LanguageSelect />}
+
+<script>
+  import { base, locales } from '../address.mjs'
+
+  // HomeLanguage.astro reads the choice.
+  const saveLanguage = ({ target }: Event) => {
+    const folder = (target as HTMLSelectElement).value.slice(base.length).split('/')[1]
+    try {
+      localStorage.setItem('nudge-language', folder in locales ? folder : 'root')
+    } catch {
+      // Without storage, the home page follows the browser.
+    }
+  }
+  document.querySelectorAll('starlight-lang-select').forEach((picker) => picker.addEventListener('change', saveLanguage))
+
+  const pickers = document.querySelectorAll(':is(.tools, .settings) select')
+  const markPointer = (isPointer: boolean) =>
+    pickers.forEach((picker) => picker.toggleAttribute('data-by-pointer', isPointer))
+  addEventListener('pointerdown', () => markPointer(true), true)
+  addEventListener('keydown', () => markPointer(false), true)
+</script>

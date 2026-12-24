@@ -1,0 +1,20 @@
+---
+/** One fact about nudge, inside Reasons.astro: the text, and an example below. */
+import PhoneDetails from '~/components/PhoneDetails.astro'
+
+interface Props {
+  title: string
+  /** The text that opens the example on a phone. MDX drops a prop with the name of a slot, so the name is not "example". */
+  summary: string
+}
+
+const { title, summary } = Astro.props
+---
+
+<div class="m-0 break-inside-avoid pb-12 *:m-0 [&_p]:mt-2 [&_p]:mb-4">
+  <h3 class="text-xl">{title}</h3>
+  <slot />
+  <div class="[--ec-codeFontSize:var(--text-sm)] [&_.expressive-code]:m-0 [&_.expressive-code+.expressive-code]:mt-4">
+    <PhoneDetails summary={summary} about={title}><slot name="example" /></PhoneDetails>
+  </div>
+</div>

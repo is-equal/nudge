@@ -1,0 +1,71 @@
+---
+title: "Configure um projeto"
+description: "Instale o programa `nudge`, inclua o plugin no seu agente e peça o setup."
+---
+
+Você precisa de um projeto e de uma destas ferramentas: Claude Code, Codex ou Antigravity.
+
+## 1. Instale o programa
+
+O script baixa o programa da release do GitHub, confere com a lista de SHA-256 publicada e o põe numa pasta sua. Ele não muda o seu PATH nem o perfil do seu shell. Se a pasta não estiver no PATH, ele diz como incluir.
+
+No macOS e no Linux, em `~/.local/bin`:
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/is-equal/nudge/main/install.sh
+less install.sh
+sh install.sh
+```
+
+No Windows, em `%LOCALAPPDATA%\Programs\nudge\bin`:
+
+```powershell
+irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 -OutFile install.ps1
+Get-Content install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+A segunda linha abre o script, para você ler antes de rodar. O script instala três programas: o `nudge` e os dois [servidores MCP](/pt-br/mcp/), que são opcionais. Para instalar só o primeiro, rode `sh install.sh nudge`.
+
+## 2. Inclua o plugin
+
+No Claude Code:
+
+```text
+/plugin marketplace add is-equal/nudge
+/plugin install nudge@nudge
+```
+
+Para o Codex, no terminal:
+
+```bash
+codex plugin marketplace add is-equal/nudge
+codex plugin add nudge@nudge
+```
+
+Para o Antigravity, no terminal:
+
+```bash
+agy plugin install https://github.com/is-equal/nudge
+```
+
+O plugin traz as [quatro skills](/pt-br/guide/skills/). As regras chegam no próximo passo, porque elas moram no seu projeto.
+
+## 3. Peça o setup
+
+Abra o agente no seu projeto. No Claude Code, digite `/nudge:setup`. Nos outros, peça a skill setup do nudge.
+
+1. O agente lê o projeto. Ele não roda build nem instalação.
+2. Ele pergunta o que não encontrou e quais opções você quer.
+3. Ele mostra o diff inteiro.
+4. Ele só grava depois do seu OK, e então roda o doctor.
+
+Faça commit dos arquivos que ele gravou. Uma pessoa sem o plugin também recebe as regras, porque elas são arquivos do projeto.
+
+## Atualize depois
+
+Para atualizar o programa, rode o script de instalação de novo. Depois que o plugin atualizar, peça a [skill update](/pt-br/guide/skills/#update) em cada projeto.
+
+## Remova
+
+Nada no seu código depende do nudge. Desinstale o plugin no seu agente, apague os programas da pasta de instalação e fique, ou não, com os arquivos de agente do projeto.

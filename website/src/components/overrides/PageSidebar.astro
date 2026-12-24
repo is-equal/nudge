@@ -1,0 +1,18 @@
+---
+import MobileTableOfContents from 'virtual:starlight/components/MobileTableOfContents'
+---
+
+{/* A closed row at the top on every screen, because a side panel takes the room of the code. */}
+<MobileTableOfContents />
+
+{/* Inline, because the script of Starlight writes the current section only after the page shows. */}
+<script is:inline>
+  {
+    const contents = document.getElementById('starlight__mobile-toc')
+    if (contents) {
+      const links = [...contents.querySelectorAll('a')]
+      const current = links.find(({ hash }) => hash === location.hash) ?? links[0]
+      contents.querySelector('.display-current').textContent = current?.textContent ?? ''
+    }
+  }
+</script>

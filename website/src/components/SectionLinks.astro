@@ -1,0 +1,38 @@
+---
+/** The links to the parts of the website. The top bar has them, and on a phone the menu has them. */
+interface Props {
+  class?: string
+}
+
+const texts = {
+  root: { nav: 'Parts of the website', guide: 'Guide', mcp: 'MCP servers' },
+  'pt-br': { nav: 'Partes do website', guide: 'Guia', mcp: 'Servidores MCP' },
+  es: { nav: 'Partes del sitio web', guide: 'Guía', mcp: 'Servidores MCP' },
+}
+
+const { locale } = Astro.locals.starlightRoute
+const text = texts[(locale ?? 'root') as keyof typeof texts]
+const base = locale ? `/${locale}/` : '/'
+const path = Astro.url.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, '').length)
+const current = path.slice(base.length).split('/')[0]
+const sections = [
+  { name: text.guide, href: 'guide/start/', folder: 'guide' },
+  { name: text.mcp, href: 'mcp/', folder: 'mcp' },
+]
+---
+
+<nav class:list={['sections', Astro.props.class]} aria-label={text.nav}>
+  {
+    // The hidden bold copy of the text keeps each link in its place on all pages.
+    sections.map(({ name, href, folder }) => (
+      <a
+        class="grid h-12 content-center justify-items-center rounded-base border-2 border-line px-2 text-ink no-underline after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-text)] hover:border-line aria-[current]:border-line aria-[current]:bg-yellow aria-[current]:font-semibold aria-[current]:text-on-color md:h-10 md:border-transparent"
+        href={base + href}
+        aria-current={folder === current ? 'true' : undefined}
+        data-text={name}
+      >
+        {name}
+      </a>
+    ))
+  }
+</nav>

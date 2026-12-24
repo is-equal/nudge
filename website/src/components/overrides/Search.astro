@@ -1,0 +1,119 @@
+---
+/** The search of Starlight, with links to good first pages while the field is empty or the search finds nothing. */
+import Default from '@astrojs/starlight/components/Search.astro'
+import { getCollection } from 'astro:content'
+import { locales } from '~/address.mjs'
+import { withCode } from '~/with-code'
+
+// The title and the sentence of each link come from its page.
+const slugs = ['guide/start', 'guide/rules', 'guide/skills', 'mcp', 'mcp/secret-files', 'guide/limits']
+const titles = { root: 'Good places to start', 'pt-br': 'Bons pontos de partida', es: 'Buenos puntos de partida' }
+
+const { id: pageId, locale } = Astro.locals.starlightRoute
+const pages = new Map((await getCollection('docs')).map((page) => [page.id, page.data]))
+
+// 404.astro is one page for the three languages, and removes the lists of the other two.
+const shown = pageId === '404' ? Object.keys(titles) : [locale ?? 'root']
+const lists = shown.map((name) => ({
+  locale: name,
+  lang: locales[name as keyof typeof locales].lang,
+  title: titles[name as keyof typeof titles],
+  links: slugs.map((slug) => {
+    const id = name === 'root' ? slug : `${name}/${slug}`
+    const { title, description = '' } = pages.get(id)!
+    return { href: `/${id}/`, title, sentence: firstSentence(description) }
+  }),
+}))
+
+function firstSentence(text: string) {
+  return text.match(/^.*?[.?!](?=\s|$)/)?.[0] ?? text
+}
+---
+
+<Default class={Astro.props.class} />
+{/* A template, because Starlight gives no slot inside the window. The script puts the lists there. */}
+<template id="search-start">
+  {
+    lists.map(({ locale, lang, title, links }) => (
+      <nav class="search-start" data-locale={locale} lang={lang} aria-labelledby={`search-start-${locale}`}>
+        <p id={`search-start-${locale}`}>{title}</p>
+        <ul>
+          {links.map(({ href, title, sentence }) => (
+            <li>
+              <a href={href}>{title}</a>
+              <span set:html={withCode(sentence)} />
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ))
+  }
+</template>
+<script is:inline>
+  document.querySelector('site-search .dialog-frame').append(document.getElementById('search-start').content)
+</script>
+
+<style>
+  /* The links leave when the person types, but their space stays until the results come, so the window does not jump.
+     Pagefind writes an empty list of results when it finds nothing. */
+  :global(.dialog-frame:has(.pagefind-ui__search-input:not(:placeholder-shown)):not(:has(.pagefind-ui__results:empty)))
+    .search-start {
+    visibility: hidden;
+  }
+  :global(.dialog-frame:has(.pagefind-ui__results:not(:empty))) .search-start {
+    display: none;
+  }
+  /* The button that clears the field is transparent while the field is empty, and Tab would still stop on it. */
+  :global(.pagefind-ui__suppressed) {
+    visibility: hidden;
+  }
+  p {
+    margin: 0 0 calc(var(--spacing) * 2);
+    color: var(--sl-color-white);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    border: var(--nudge-border) solid var(--nudge-line);
+    border-radius: var(--nudge-radius);
+    background: var(--nudge-surface);
+    list-style: none;
+  }
+  li {
+    position: relative;
+    display: grid;
+    align-content: center;
+    min-height: calc(var(--spacing) * 11);
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+    color: var(--sl-color-gray-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  li + li {
+    border-top: 1px solid var(--nudge-line);
+  }
+  a {
+    color: var(--sl-color-white);
+    font-size: var(--text-base);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  /* The whole row opens the page. */
+  a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  li:hover {
+    background: var(--nudge-yellow);
+  }
+  li:hover,
+  li:hover a {
+    color: var(--nudge-on-color);
+  }
+  li:hover a {
+    text-decoration: underline;
+  }
+</style>

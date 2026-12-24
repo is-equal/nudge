@@ -1,0 +1,64 @@
+---
+title: "Two optional MCP servers"
+description: "File tools and git tools for the agent, that check before they change something. The rules and the skills work without them."
+---
+
+MCP is the protocol that gives an agent more tools. The kit has two servers, and each one is a plugin of its own. Use one, both or none.
+
+| Server | What the agent gets |
+|---|---|
+| [`filesystem-mcp`](/mcp/filesystem/) | 10 tools to read, search and change files, with a preview and a backup |
+| [`git-mcp`](/mcp/git/) | 44 tools for git, with a preview of a merge, a rebase and a recovery |
+
+Both run on your computer, and work in the project folder. `filesystem-mcp` also opens the temporary folders of the system. `git-mcp` uses the network only when git does: in a fetch, a pull or a push.
+
+## Install them
+
+The [install script](/guide/start/#1-install-the-program) already installed the programs. Add the plugins to your tool.
+
+In Claude Code:
+
+```text
+/plugin install nudge-filesystem@nudge
+/plugin install nudge-git@nudge
+```
+
+For Codex:
+
+```bash
+codex plugin add nudge-filesystem@nudge
+codex plugin add nudge-git@nudge
+```
+
+For Antigravity:
+
+```bash
+agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nudge-filesystem
+agy plugin install https://github.com/is-equal/nudge/tree/main/plugins/nudge-git
+```
+
+Restart the agent tool. It must find the programs in its PATH.
+
+## Choose a level
+
+Setup offers three levels:
+
+1. **Skills only.** No server.
+2. **Available.** The agent has the tools of the servers, and its own.
+3. **Required.** The instruction file also tells the agent to use the servers for files and git. In Claude Code, a rule denies `git` in the shell.
+
+Even "required" is guidance. The agent still has a shell. [What that means](/guide/limits/)
+
+## Every answer has the same form
+
+An answer says if the call worked, and gives a summary, the data, the warnings and the errors. Each error has a fixed code, and says if it helps to try again:
+
+```json
+{
+  "code": "CONCURRENT_MODIFICATION",
+  "message": "the file changed since you read it (expected sha256 ac2b7fe7b915, found 945b221370de); read it again and redo the change",
+  "retryable": true
+}
+```
+
+The [contract](https://github.com/is-equal/nudge/blob/main/docs/mcp/contract.md) has all the codes and options.

@@ -1,0 +1,30 @@
+---
+title: "O que o nudge não faz"
+description: "Onde o kit termina, o que não foi testado e quando você não precisa dele."
+---
+
+## Ele orienta, e não obriga
+
+Uma regra, uma skill e uma linha do `AGENTS.md` são texto. Um modelo pode pular esse texto, principalmente numa sessão longa. O nudge deixa o texto curto, no lugar certo e atualizado. Ele não mede se um agente o segue.
+
+Para o que nunca pode acontecer, use uma barreira: um teste, um job de CI, uma branch protegida, uma permissão ou um sandbox.
+
+## Um comando no terminal contorna os servidores MCP
+
+Os [servidores MCP](/pt-br/mcp/) protegem só as chamadas que passam por eles. Um agente com terminal ainda pode rodar `cat .env` ou `git push --force`. Uma regra como `Bash(git *)` no Claude Code aponta o agente para as ferramentas de git, mas `sh -c "git ..."` passa por ela.
+
+## O que não foi testado
+
+| Parte | Situação |
+|---|---|
+| Agentes | Claude Code, Codex e Antigravity foram testados, e nenhum outro |
+| Windows | Os programas são gerados para ele. A trava entre dois servidores foi compilada, e nunca rodou num computador com Windows |
+| Doctor | Ele verifica só os arquivos dos agentes. As verificações de documentação, código e testes ainda não existem |
+
+O nudge ainda não chegou à versão 1.0, então um comando ou um formato pode mudar. As [releases](https://github.com/is-equal/nudge/releases) dizem o que mudou.
+
+## Quando você não precisa dele
+
+- Uma página de instruções já resolve o seu caso.
+- O seu time quer um texto próprio em todas as regras. As regras do kit vêm inteiras, e o update traz de volta o texto do kit.
+- Você quer uma garantia, e não uma orientação. Comece por um sandbox e por permissões.

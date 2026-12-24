@@ -1,0 +1,30 @@
+---
+import CopyMarkdown from '~/components/CopyMarkdown.astro'
+import { hasMarkdown } from '~/markdown/address.mjs'
+import { withCode } from '~/with-code'
+
+const { entry } = Astro.locals.starlightRoute
+const { title, description } = entry.data
+---
+
+<div class="title-row mt-4 flex items-start justify-between gap-x-3">
+  <h1 id="_top">{title}</h1>
+  {hasMarkdown(entry) && <CopyMarkdown />}
+</div>
+{description && <p class="lead" set:html={withCode(description)} />}
+
+<style>
+  @layer starlight.core {
+    h1 {
+      color: var(--sl-color-white);
+      font-size: var(--sl-text-h1);
+      font-weight: 800;
+      line-height: var(--sl-line-height-headings);
+    }
+    .lead {
+      margin-top: calc(var(--spacing) * 3);
+      font-size: var(--sl-text-xl);
+      line-height: 1.5;
+    }
+  }
+</style>

@@ -1,0 +1,15 @@
+{
+  "name": "terminal",
+  "scopeName": "source.terminal",
+  "patterns": [
+    { "match": "^\\$ .*$", "name": "entity.name.function.terminal" },
+    { "match": "^error\\s.*$", "name": "constant.language.terminal" },
+    { "match": "^warn\\s.*$", "name": "constant.numeric.terminal" },
+    { "match": "^ok\\s.*$", "name": "string.quoted.terminal" },
+    { "match": "^(?:differs|missing): .*$", "name": "constant.language.terminal" },
+    { "match": "^(?:added|updated): .*$", "name": "string.quoted.terminal" },
+    { "match": "^-(?!-).*$", "name": "constant.language.terminal" },
+    { "match": "^\\+(?!\\+).*$", "name": "string.quoted.terminal" }
+  ],
+  "repository": {}
+}
