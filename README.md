@@ -185,6 +185,7 @@ the project.
 | `scripts/check/` | The kit checks in Go: `manifests`, `skills`, `version` |
 | `scripts/build_release.sh` | Builds the binaries of a release for every system |
 | `.github/workflows/release.yml` | Checks every pull request and push to `main`, and releases from `main` when the commits call for a new version |
+| `.github/workflows/website.yml` | Checks the website, and puts it on GitHub Pages from `main` |
 | `.github/dependabot.yml` | Weekly updates of the CI actions and the Go module, after a 7-day cooldown |
 | `plugin.json` | The Agent Plugins manifest, read by Codex |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
