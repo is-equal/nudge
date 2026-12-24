@@ -1,4 +1,5 @@
-# Dependabot keeps the CI actions and the Go module (the nudge CLI and the MCP servers) up to date.
+# Dependabot keeps the CI actions, the Go module (the nudge CLI and the MCP servers) and the
+# packages of the website up to date.
 # The cooldown waits before proposing a new release, because a new release can be malicious
 # (templates/rules/dependencies.md); a security update skips it.
 version: 2
@@ -26,5 +27,17 @@ updates:
         patterns: ["*"]
     # build, not fix: a fix commit calls for a release, and the manifests would need a new version
     # in the same commit (scripts/check.sh). The next feat or fix release ships the update.
+    commit-message:
+      prefix: build
+
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      website:
+        patterns: ["*"]
     commit-message:
       prefix: build
