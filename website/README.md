@@ -71,8 +71,10 @@ with `$ `.
 A new component also goes to the text versions for AI, from its HTML. A tag without a rule stops the
 build with its name: say in `src/markdown/to-markdown.mjs` what it becomes.
 
-The English home opens in the language of the browser, or in the one chosen before
-(`src/components/HomeLanguage.astro`). The other pages open in the language of the address.
+Each page opens in the language of its address. Only the English home sends a visitor to another
+language, the one that they chose before (`src/components/HomeLanguage.astro`). For a visitor who did
+not choose, it offers the language of the browser (`src/components/LanguageOffer.astro`), because
+nobody has to leave a page without asking.
 
 ## Change the look
 

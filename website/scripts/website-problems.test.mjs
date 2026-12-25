@@ -51,6 +51,7 @@ function problemsOfBody(body) {
 
 test('a correct website has no problem', () => {
   const body = `<a href="/docs/a/#top">a</a><a href='https://other.org/x'>b</a><a href="mailto:a@example.org">c</a>
+    <a href="/docs/es/" hreflang="es">es</a>
     <img src="/docs/logo.svg"><code>&lt;a href="/missing/"&gt;</code><!-- <a href="/missing/"> -->`
   assert.deepEqual(problemsOfBody(body), [])
 })
@@ -63,6 +64,7 @@ for (const [rule, body, expected] of [
   ['a link without the folder of the website', '<a href="/a/">a</a>', /leaves \/docs\//],
   ['a link without the last slash', '<a href="/docs/a">a</a>', /ends with \//],
   ['a link to another language', '<a href="/docs/es/a/">a</a>', /another language/],
+  ['a link that names the wrong language', '<a href="/docs/es/a/" hreflang="en">a</a>', /another language/],
   ['an address with a bad escape', '<a href="/docs/%zz/">a</a>', /not valid/],
   ['an image with another letter case', '<img src="/docs/Logo.svg">', /Logo\.svg: the page or file does not exist/],
   ['a missing image for link previews', `<meta property="og:image" content="${root}gone.png">`, /gone\.png/],

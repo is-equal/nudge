@@ -17,7 +17,7 @@ import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
     try {
       localStorage.setItem('nudge-language', folder in locales ? folder : 'root')
     } catch {
-      // Without storage, the home page follows the browser.
+      // Without storage, the home page offers the language of the browser again.
     }
   }
   document.querySelectorAll('starlight-lang-select').forEach((picker) => picker.addEventListener('change', saveLanguage))

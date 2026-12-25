@@ -51,18 +51,18 @@ function brokenAddresses(built) {
   for (const [path, { tags }] of built.pages) {
     // The language picker of the 404 page has no page to open. The text of the page links to each home.
     const checked = path === errorPage ? tags.filter(({ name }) => name !== 'option') : tags
-    for (const { address, isLink } of checked.flatMap(addressesOf)) {
-      const problem = addressProblem(built, path, address, isLink)
+    for (const { address, isLink, hreflang } of checked.flatMap(addressesOf)) {
+      const problem = addressProblem(built, path, address, { isLink, hreflang })
       if (problem) found.add(`${path}: ${address || '(empty)'}: ${problem}`)
     }
   }
   return [...found]
 }
 
-/** The addresses that a tag opens or loads. isLink: a reader follows it, so it stays in the language. */
+/** The addresses that a tag opens or loads. isLink: a reader follows it, so it stays in the language, or its hreflang names the other one. */
 function addressesOf(tag) {
   const isShareImage = ['og:image', 'twitter:image'].includes(tag.property ?? tag.name)
-  if (tag.name === 'a' && tag.href !== undefined) return [{ address: tag.href, isLink: true }]
+  if (tag.name === 'a' && tag.href !== undefined) return [{ address: tag.href, isLink: true, hreflang: tag.hreflang }]
   // The language picker is a select, and the value of each option is a page.
   if (tag.name === 'option' && tag.value?.startsWith('/')) return [{ address: tag.value }]
   if (tag.name === 'link' && !['canonical', 'alternate'].includes(tag.rel)) return [{ address: tag.href ?? '' }]
@@ -71,7 +71,7 @@ function addressesOf(tag) {
   return [tag.src, ...sources].filter((address) => address !== undefined).map((address) => ({ address }))
 }
 
-function addressProblem(built, from, address, isLink) {
+function addressProblem(built, from, address, { isLink, hreflang }) {
   if (address === '') return 'the address is empty'
   const url = URL.parse(address, addressOf(built, from))
   const path = url && decodePath(url.pathname)
@@ -83,7 +83,9 @@ function addressProblem(built, from, address, isLink) {
   if (!path.startsWith(root.pathname)) return `the address leaves ${root.pathname}`
 
   const file = path.slice(root.pathname.length)
-  if (isLink && from !== errorPage && localeOf(built, file) !== localeOf(built, from)) return 'the link goes to another language'
+  const locale = localeOf(built, file)
+  const changesLanguage = locale !== localeOf(built, from) && hreflang !== built.locales[locale].lang
+  if (isLink && from !== errorPage && changesLanguage) return 'the link goes to another language'
   const target = file === '' || file.endsWith('/') ? `${file}index.html` : file
   if (!built.pages.has(target)) return missingFileProblem(built, file)
   if (anchor && anchor !== '_top' && !built.pages.get(target).ids.has(anchor)) return `the page has no #${anchor}`

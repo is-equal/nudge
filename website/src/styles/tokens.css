@@ -140,6 +140,9 @@
   /* The large area at the top and at the end of the home */
   --nudge-field: #8fb8ff;
   --nudge-on-field: #1a1a1a;
+  /* The line that offers another language */
+  --nudge-offer: #8fb8ff;
+  --nudge-on-offer: #1a1a1a;
   /* The ring of the keyboard. It has 3:1 or more on the page and on the field, and less on orange, so it stays outside a control. */
   --nudge-focus: #1d4ed8;
 
@@ -223,6 +226,8 @@
     /* The large areas of the home are dark at night, because a bright field dazzles. */
     --nudge-field: #1c1915;
     --nudge-on-field: #f2e9d6;
+    --nudge-offer: #2f4f8a;
+    --nudge-on-offer: #f2e9d6;
     --nudge-focus: #8fc1ff;
   }
 

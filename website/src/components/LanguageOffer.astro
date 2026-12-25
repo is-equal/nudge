@@ -1,0 +1,125 @@
+---
+/**
+ * A line at the top of the English home page, for a visitor whose browser asks for another language of the website.
+ * It never changes the page by itself, because a guess can take a person or a search engine away from the page.
+ */
+import { locales } from '../address.mjs'
+
+const offers = [
+  { locale: 'pt-br', text: 'Esta página também existe em português.', open: 'Ver em português', close: 'Continuar em inglês' },
+  { locale: 'es', text: 'Esta página también existe en español.', open: 'Ver en español', close: 'Seguir en inglés' },
+] as const
+const localeOfLanguage = Object.fromEntries(Object.entries(locales).map(([locale, { lang }]) => [lang.slice(0, 2), locale]))
+---
+
+{
+  offers.map(({ locale, text, open, close }) => (
+    <div hidden data-language-offer={locale} lang={locales[locale].lang} data-pagefind-ignore data-nosnippet>
+      <span>{text}</span>
+      <a href={`/${locale}/`} hreflang={locales[locale].lang} data-choice={locale}>{open}</a>
+      <button type="button" data-choice="root" aria-label={close} title={close}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2"><path d="m2 2 10 10M12 2 2 12" /></svg>
+      </button>
+    </div>
+  ))
+}
+
+{/* Inline, because a line that shows after the first paint would move the page. */}
+<script is:inline define:vars={{ localeOfLanguage }}>
+  const savedLocale = () => {
+    try {
+      return localStorage.getItem('nudge-language')
+    } catch {}
+  }
+  const locale = navigator.languages.map((tag) => localeOfLanguage[tag.slice(0, 2).toLowerCase()]).find(Boolean)
+  const offer = savedLocale() ? null : document.querySelector(`[data-language-offer="${locale}"]`)
+  offer?.removeAttribute('hidden')
+  offer?.addEventListener('click', ({ target }) => {
+    const choice = target.closest('[data-choice]')
+    if (!choice) return
+    try {
+      localStorage.setItem('nudge-language', choice.dataset.choice)
+    } catch {
+      // Without storage, the line comes back at the next visit.
+    }
+    if (choice.dataset.choice === 'root') offer.hidden = true
+  })
+</script>
+
+<style>
+  div:not([hidden]) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: calc(var(--spacing) * 3);
+    /* The same space on both sides keeps the text in the center, beside the button. */
+    padding-inline: calc(var(--sl-nav-pad-x) + var(--spacing) * 11);
+    background: var(--nudge-offer);
+    border-bottom: 1px solid var(--nudge-line);
+    color: var(--nudge-on-offer);
+    font-size: var(--sl-text-sm);
+    line-height: calc(var(--spacing) * 8.75);
+  }
+  /* On a phone, the sentence would take a second line, and the link already says it. */
+  @media (width < 50rem) {
+    span {
+      display: none;
+    }
+  }
+  a {
+    color: inherit;
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+  @media print {
+    div:not([hidden]) {
+      display: none;
+    }
+  }
+  button {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--sl-nav-pad-x);
+    display: grid;
+    place-items: center;
+    width: var(--sl-menu-button-size);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+</style>
+
+{/* Starlight fixes the top bar to the window. With the line above it, the bar takes its place in the page and sticks on scroll. */}
+<style is:global>
+  body:has([data-language-offer]:not([hidden])) {
+    .page > .header {
+      position: sticky;
+    }
+    .main-frame {
+      padding-top: 0;
+    }
+    @media (width < 50rem) {
+      /* The button of the menu lies over the bar, so its box goes back to the top of the bar and takes no place. */
+      .page > .sidebar {
+        position: sticky;
+        top: 0;
+        z-index: var(--sl-z-index-navbar);
+        height: 0;
+        margin-block: calc(-1 * var(--sl-nav-height)) var(--sl-nav-height);
+      }
+      .sl-menu-button {
+        position: absolute;
+      }
+    }
+  }
+  /* The open menu starts below a bar at the top of the window. */
+  body:has(#starlight__sidebar:popover-open) [data-language-offer] {
+    display: none !important;
+  }
+</style>
