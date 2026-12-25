@@ -22,7 +22,8 @@ search is old, or sold as a secret. So you support each recommendation with an o
 2. Find the public address, the languages, the framework that writes the `<head>`, and which pages must be public.
 3. Find who searches, with which question, and which page answers it. A page that must not be found needs no SEO.
 4. Judge the HTML that the server or the build gives, and the HTTP answer, not only the source code.
-5. Run the checks that the project already has, before you check by hand.
+5. Run the checks that the project already has, before you check by hand. Do not repeat a check that the task says
+   already passed.
 
 ## What you know, and when it helps
 
@@ -52,8 +53,11 @@ Check these in every change, because an error here can remove a website from sea
 - **Private pages:** a page with private data needs access control. `noindex` and `robots.txt` do not protect it.
 - **Addresses:** a public address that changes gets a permanent redirect to its new page.
 - **Languages:** each translation points to the others, and they point back. `hreflang` and `lang` use `pt-BR`, and
-  `og:locale` uses `pt_BR`.
+  `og:locale` uses `pt_BR`. Do not redirect a person by the language of the browser or by the IP address. Offer a link to
+  the other language ([websites in several languages](https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites)).
 - **Truth:** a title, a description and structured data say what the page really has. No invented rating, date or author.
+- **Works today or only planned:** a page, an example and the `llms.txt` index say what does not work yet, before the
+  person or the model uses it. A model that reads only the index does not see a warning inside the page.
 - **No tricks:** no hidden text, doorway pages, bought links, or many pages without value, because the website can lose
   its place.
 
@@ -66,7 +70,12 @@ Check these in every change, because an error here can remove a website from sea
   ([AI in Search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)). They can help a person
   or an agent that reads the docs with a model.
 - A Lighthouse score is a lab test, and not what real visitors feel. It is not a position in search either.
-- Structured data makes a page eligible for a rich result, and does not promise it.
+- Structured data makes a page eligible for a rich result, and does not promise it. Read the required fields of the type
+  first. For example, Google asks for a rating or a review in
+  [`SoftwareApplication`](https://developers.google.com/search/docs/appearance/structured-data/software-app). Without a
+  real one, there is no rich result, so do not invent it.
+- A website in a folder of a host, such as `example.com/shop/`, cannot have its own
+  [site name](https://developers.google.com/search/docs/appearance/site-names) in Google Search.
 - Nobody can promise a position or a date.
 
 ## Where to research
@@ -93,6 +102,8 @@ question about position, prefer the data of this website to any general advice.
 2. Fix it in the place that writes the tag, so that all the pages and languages get it.
 3. Look at the built page again. If a program can check the rule, add it to the checks of the project.
 4. For speed, measure before and after, several times, in the same condition.
+5. For AI models, start only from `llms.txt`, follow its links and do one real task of a reader. Then check the result
+   with the product. If the pages have commands or code, run examples with the product too, when it is safe.
 
 Ask before you add a dependency, change a public address, remove a page from search, or use an account or an outside
 service.
