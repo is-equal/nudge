@@ -2,8 +2,8 @@
 # them, then release when a commit since the last tag calls for it (feat raises the minor, fix and
 # perf the patch). The release job writes that version into every manifest (go run ./scripts/check
 # version --write), commits it as "chore: release vVERSION" through the GitHub API, which starts no
-# new run (scripts/commit_release.sh), and publishes a tag, a GitHub release and the binaries of
-# the nudge CLI and the MCP servers for every system, all built on Linux
+# new run (scripts/commit_release.sh), and publishes a tag, a GitHub release and one archive per
+# system with the binaries of the nudge CLI and the MCP servers, all built on Linux
 # (scripts/build_release.sh); install.sh and install.ps1 download them.
 name: check and release
 
@@ -116,6 +116,5 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           TARGET: ${{ steps.commit.outputs.target }}
         run: |
-          cp LICENSE dist/LICENSE
-          gh release create "v$VERSION" dist/*_"$VERSION"_* dist/SHA256SUMS dist/LICENSE \
+          gh release create "v$VERSION" dist/nudge_"$VERSION"_* dist/SHA256SUMS \
             --target "$TARGET" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

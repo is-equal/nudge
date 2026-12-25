@@ -4,8 +4,8 @@
 #   irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1 | iex
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/is-equal/nudge/main/install.ps1))) -Version 0.1.0 nudge git-mcp
 #
-# It downloads each binary for this system from a GitHub release, checks it against the
-# release's SHA256SUMS, and puts it in %LOCALAPPDATA%\Programs\nudge\bin, or the folder of -Dir.
+# It downloads the archive for this system from a GitHub release, checks it against the
+# release's SHA256SUMS, and puts its binaries in %LOCALAPPDATA%\Programs\nudge\bin, or the folder of -Dir.
 # It changes no PATH: when the folder is not on PATH, it says how to add it. To read it first:
 # irm <the URL above> -OutFile install.ps1, read it, then .\install.ps1.
 #
@@ -96,22 +96,30 @@ try {
     if ($parts.Count -eq 2) { $sums[$parts[1].Trim()] = $parts[0].ToLowerInvariant() }
   }
 
-  # Every binary is downloaded and checked before any is installed, so a failure installs nothing.
+  $asset = "nudge_${Version}_windows_${arch}.zip"
+  if (-not $sums.ContainsKey($asset)) { Fail "release v$Version has no $asset; install 0.4.0 or older with the install.ps1 of its own tag" }
+  $file = Join-Path $work $asset
+  Fetch "download/v$Version/$asset" $file
+  $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+  $want = $sums[$asset]
+  if ($got -ne $want) { Fail "$asset does not match the release SHA256SUMS (want $want, got $got); nothing was installed" }
+
+  # Every binary is unpacked before any is installed, so a failure installs nothing.
+  $bin = Join-Path $work 'bin'
+  try {
+    Expand-Archive -LiteralPath $file -DestinationPath $bin
+  } catch {
+    Fail "could not unpack $asset; nothing was installed"
+  }
   foreach ($s in $Servers) {
-    $asset = "${s}_${Version}_windows_${arch}.exe"
-    if (-not $sums.ContainsKey($asset)) { Fail "release v$Version has no $asset" }
-    $file = Join-Path $work $asset
-    Fetch "download/v$Version/$asset" $file
-    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
-    $want = $sums[$asset]
-    if ($got -ne $want) { Fail "$asset does not match the release SHA256SUMS (want $want, got $got); nothing was installed" }
+    if (-not (Test-Path -LiteralPath (Join-Path $bin "$s.exe") -PathType Leaf)) { Fail "$asset has no $s.exe; nothing was installed" }
   }
 
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
   foreach ($s in $Servers) {
     $target = Join-Path $Dir "$s.exe"
     $partial = Join-Path $Dir ".$s.partial"
-    Copy-Item -LiteralPath (Join-Path $work "${s}_${Version}_windows_${arch}.exe") -Destination $partial -Force
+    Copy-Item -LiteralPath (Join-Path $bin "$s.exe") -Destination $partial -Force
     # Windows cannot replace a running binary, but it can rename one: the old one moves aside and
     # is removed when it is no longer running.
     if (Test-Path -LiteralPath $target) {

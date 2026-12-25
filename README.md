@@ -78,10 +78,10 @@ broken reference that the link check lists.
 
 The skills need the `nudge` CLI, and the MCP plugins need their server: three Go binaries,
 `nudge`, `git-mcp` and `filesystem-mcp`, with no runtime to install. The install scripts download
-them from the GitHub release, check them against its `SHA256SUMS` and put them in a folder of
-yours. They change no PATH and no shell profile; when the folder is not on PATH, they say how to
-add it. Download the script, read it, then run the file: the kit's own rules never pipe a
-downloaded script into a shell, because what runs is then never seen.
+the archive for your system from the GitHub release, check it against its `SHA256SUMS` and put the
+binaries in a folder of yours. They change no PATH and no shell profile; when the folder is not on
+PATH, they say how to add it. Download the script, read it, then run the file: the kit's own rules
+never pipe a downloaded script into a shell, because what runs is then never seen.
 
 macOS and Linux, into `~/.local/bin` (`--dir DIR` for another folder):
 
@@ -102,6 +102,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 Both install the latest release, or the one of `--version` (`NUDGE_VERSION` on Windows), and every
 binary, or only the ones named (`sh install.sh git-mcp`; `NUDGE_SERVERS=git-mcp`). A shortcut
 that skips the reading, for those who accept that: `curl -fsSL <url> | sh` and `irm <url> | iex`.
+
+A release up to 0.4.0 has no archive. Install it with the script of its own tag: put `v0.4.0` in
+place of `main` in the address.
 
 An alternative for those who already use Go 1.27 or later: `go install
 github.com/is-equal/nudge/cmd/nudge@latest`, and the same for `cmd/git-mcp` and
@@ -197,9 +200,10 @@ run when `pwsh` is installed.
 Every pull request, Dependabot's included, and every push to `main` runs the checks on Linux; a
 new push cancels the check of the commit before. On `main`, when they pass and the commits since
 the last tag call for a release, the workflow writes the new version into every manifest, commits
-it as `chore: release vVERSION`, and tags that commit with a GitHub release: the binaries of
-`nudge`, git-mcp and filesystem-mcp for Linux, macOS and Windows (amd64 and arm64) and their
-`SHA256SUMS`. GitHub signs that commit, and it starts no new run; pull with `git pull --rebase`
+it as `chore: release vVERSION`, and tags that commit with a GitHub release: one archive
+per system, `nudge_VERSION_OS_ARCH.tar.gz` (`.zip` for Windows), for Linux, macOS and Windows
+(amd64 and arm64), and their `SHA256SUMS`. Each archive has `nudge`, `git-mcp`, `filesystem-mcp`
+and `LICENSE`. GitHub signs that commit, and it starts no new run; pull with `git pull --rebase`
 afterwards. There is no release branch and no release pull request. A release is never cancelled,
 because a cancel during the upload would leave half an immutable release. When the publication
 fails after the commit, run the workflow again by hand (`workflow_dispatch`). The manifests carry

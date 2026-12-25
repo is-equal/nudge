@@ -5,8 +5,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/is-equal/nudge/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/is-equal/nudge/main/install.sh | sh -s -- --version 0.1.0 nudge git-mcp
 #
-# It downloads each binary for this system from a GitHub release, checks it against
-# the release's SHA256SUMS, and puts it in ~/.local/bin, or the folder of --dir. It changes no
+# It downloads the archive for this system from a GitHub release, checks it against the
+# release's SHA256SUMS, and puts its binaries in ~/.local/bin, or the folder of --dir. It changes no
 # shell profile and no PATH: when the folder is not on PATH, it says how to add it. Windows uses
 # install.ps1. To read it first: curl -fsSLO <the URL above>, read install.sh, then sh install.sh.
 #
@@ -48,6 +48,7 @@ case "$(uname -m)" in
 esac
 
 command -v curl >/dev/null 2>&1 || fail "curl is needed"
+command -v tar >/dev/null 2>&1 || fail "tar is needed"
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$1" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null 2>&1; then
@@ -76,21 +77,22 @@ esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 fetch "$releases/download/v$version/SHA256SUMS" "$work/SHA256SUMS"
-mkdir -p "$dir"
+asset="nudge_${version}_${os}_${arch}.tar.gz"
+want="$(awk -v a="$asset" '$2 == a { print $1 }' "$work/SHA256SUMS")"
+[ -n "$want" ] || fail "release v$version has no $asset; install 0.4.0 or older with the install.sh of its own tag"
+fetch "$releases/download/v$version/$asset" "$work/$asset"
+got="$(sha "$work/$asset")"
+[ "$got" = "$want" ] || fail "$asset does not match the release SHA256SUMS (want $want, got $got); nothing was installed"
 
-# Every binary is downloaded and checked before any is installed, so a failure installs nothing.
+# Every binary is unpacked before any is installed, so a failure installs nothing.
+mkdir "$work/bin"
+# shellcheck disable=SC2086 # The names are a list, and each one was checked above.
+tar -xzf "$work/$asset" -C "$work/bin" $servers || fail "could not unpack $asset; nothing was installed"
+mkdir -p "$dir"
 for server in $servers; do
-  asset="${server}_${version}_${os}_${arch}"
-  want="$(awk -v a="$asset" '$2 == a { print $1 }' "$work/SHA256SUMS")"
-  [ -n "$want" ] || fail "release v$version has no $asset"
-  fetch "$releases/download/v$version/$asset" "$work/$asset"
-  got="$(sha "$work/$asset")"
-  [ "$got" = "$want" ] || fail "$asset does not match the release SHA256SUMS (want $want, got $got); nothing was installed"
-  chmod 755 "$work/$asset"
-done
-for server in $servers; do
+  chmod 755 "$work/bin/$server"
   # The rename replaces a running binary safely and never leaves half a file.
-  cp "$work/${server}_${version}_${os}_${arch}" "$dir/.$server.partial"
+  cp "$work/bin/$server" "$dir/.$server.partial"
   mv -f "$dir/.$server.partial" "$dir/$server"
   echo "installed $server $version in $dir"
 done

@@ -1,8 +1,13 @@
 package install
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,33 +26,89 @@ func kitRoot(t *testing.T) string {
 	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
-// release lays out a fake release folder as GitHub serves it, download/vVERSION/ASSET, with one
-// small file per binary for the system and SHA256SUMS. Each file names its binary, so a test can
-// tell which one was installed. corrupt names a binary whose file no longer matches its sum.
-func release(t *testing.T, goos, ext string, corrupt string) string {
+// release lays out a fake release folder as GitHub serves it, download/vVERSION/ASSET, with the
+// archive of the system and SHA256SUMS. The archive has the named binaries and LICENSE, and each
+// binary names itself, so a test can tell which one was installed.
+func release(t *testing.T, goos string, names ...string) string {
 	t.Helper()
+	files := map[string]string{"LICENSE": "MIT\n"}
+	ext, pack, suffix := "", tarGz, ".tar.gz"
+	if goos == "windows" {
+		ext, pack, suffix = ".exe", zipped, ".zip"
+	}
+	for _, b := range names {
+		files[b+ext] = "#!/bin/sh\necho " + b + " " + version + "\n"
+	}
+	body := pack(t, files)
+	sum := sha256.Sum256(body)
+	asset := "nudge_" + version + "_" + goos + "_" + runtime.GOARCH + suffix
 	dir := t.TempDir()
+	writeAsset(t, dir, asset, body)
+	writeAsset(t, dir, "SHA256SUMS", []byte(hex.EncodeToString(sum[:])+"  "+asset+"\n"))
+	return dir
+}
+
+// corrupt changes the archive of a release, so it no longer matches its sum.
+func corrupt(t *testing.T, dir string) {
+	t.Helper()
+	archives, _ := filepath.Glob(filepath.Join(dir, "download", "v"+version, "nudge_*"))
+	if len(archives) != 1 {
+		t.Fatalf("archives: %v", archives)
+	}
+	body, err := os.ReadFile(archives[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAsset(t, dir, filepath.Base(archives[0]), append(body, '#'))
+}
+
+func writeAsset(t *testing.T, dir, name string, body []byte) {
+	t.Helper()
 	assets := filepath.Join(dir, "download", "v"+version)
 	if err := os.MkdirAll(assets, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var sums strings.Builder
-	for _, b := range binaries {
-		name := b + "_" + version + "_" + goos + "_" + runtime.GOARCH + ext
-		body := []byte("#!/bin/sh\necho " + b + " " + version + "\n")
-		sum := sha256.Sum256(body)
-		sums.WriteString(hex.EncodeToString(sum[:]) + "  " + name + "\n")
-		if b == corrupt {
-			body = append(body, '#')
+	if err := os.WriteFile(filepath.Join(assets, name), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tarGz(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	w := tar.NewWriter(gz)
+	for name, body := range files {
+		if err := w.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body))}); err != nil {
+			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(assets, name), body, 0o644); err != nil {
+		if _, err := w.Write([]byte(body)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(assets, "SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
+	if err := errors.Join(w.Close(), gz.Close()); err != nil {
 		t.Fatal(err)
 	}
-	return dir
+	return out.Bytes()
+}
+
+func zipped(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for name, body := range files {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
 // fileURL is the file:// URL of a folder, on Windows too (file:///C:/...).
@@ -89,7 +150,7 @@ func sh(t *testing.T, releases string, args ...string) (string, error) {
 }
 
 func TestTheShellScriptInstallsEveryBinaryByDefault(t *testing.T) {
-	rel, dir := release(t, runtime.GOOS, "", ""), filepath.Join(t.TempDir(), "bin")
+	rel, dir := release(t, runtime.GOOS, binaries...), filepath.Join(t.TempDir(), "bin")
 	out, err := sh(t, rel, "--version", version, "--dir", dir)
 	if err != nil {
 		t.Fatalf("%v %s", err, out)
@@ -107,7 +168,7 @@ func TestTheShellScriptInstallsEveryBinaryByDefault(t *testing.T) {
 }
 
 func TestTheShellScriptInstallsOnlyTheNamedBinariesAndAcceptsAVPrefix(t *testing.T) {
-	rel, dir := release(t, runtime.GOOS, "", ""), t.TempDir()
+	rel, dir := release(t, runtime.GOOS, binaries...), t.TempDir()
 	if out, err := sh(t, rel, "--version", "v"+version, "--dir", dir, "git-mcp"); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -117,7 +178,7 @@ func TestTheShellScriptInstallsOnlyTheNamedBinariesAndAcceptsAVPrefix(t *testing
 }
 
 func TestTheShellScriptReplacesAnInstalledBinary(t *testing.T) {
-	rel, dir := release(t, runtime.GOOS, "", ""), t.TempDir()
+	rel, dir := release(t, runtime.GOOS, binaries...), t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "nudge"), []byte("echo nudge 0.0.1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +190,9 @@ func TestTheShellScriptReplacesAnInstalledBinary(t *testing.T) {
 	}
 }
 
-func TestTheShellScriptInstallsNothingWhenOneBinaryDoesNotMatchItsSum(t *testing.T) {
-	rel, dir := release(t, runtime.GOOS, "", "filesystem-mcp"), t.TempDir()
+func TestTheShellScriptInstallsNothingWhenTheArchiveDoesNotMatchItsSum(t *testing.T) {
+	rel, dir := release(t, runtime.GOOS, binaries...), t.TempDir()
+	corrupt(t, rel)
 	out, err := sh(t, rel, "--version", version, "--dir", dir)
 	if err == nil || !strings.Contains(out, "does not match the release SHA256SUMS") {
 		t.Fatalf("want a refusal, got %v %s", err, out)
@@ -140,8 +202,29 @@ func TestTheShellScriptInstallsNothingWhenOneBinaryDoesNotMatchItsSum(t *testing
 	}
 }
 
+func TestTheShellScriptInstallsNothingWhenTheArchiveLacksABinary(t *testing.T) {
+	rel, dir := release(t, runtime.GOOS, "nudge", "git-mcp"), t.TempDir()
+	out, err := sh(t, rel, "--version", version, "--dir", dir)
+	if err == nil || !strings.Contains(out, "could not unpack") {
+		t.Fatalf("want a refusal, got %v %s", err, out)
+	}
+	if got := installed(t, dir, ""); len(got) != 0 {
+		t.Fatalf("installed %v", got)
+	}
+}
+
+// A release up to 0.4.0 has one file per binary and no archive.
+func TestTheShellScriptExplainsAReleaseWithoutArchives(t *testing.T) {
+	rel := t.TempDir()
+	writeAsset(t, rel, "SHA256SUMS", []byte("00  nudge_"+version+"_"+runtime.GOOS+"_"+runtime.GOARCH+"\n"))
+	out, err := sh(t, rel, "--version", version, "--dir", t.TempDir())
+	if err == nil || !strings.Contains(out, "with the install.sh of its own tag") {
+		t.Fatalf("want a refusal, got %v %s", err, out)
+	}
+}
+
 func TestTheShellScriptRefusesBadInput(t *testing.T) {
-	rel := release(t, runtime.GOOS, "", "")
+	rel := release(t, runtime.GOOS, binaries...)
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -175,7 +258,7 @@ func pwsh(t *testing.T, script string, env ...string) (string, error) {
 }
 
 func TestThePowerShellScriptInstallsEveryBinaryByDefault(t *testing.T) {
-	rel, dir := release(t, "windows", ".exe", ""), filepath.Join(t.TempDir(), "bin")
+	rel, dir := release(t, "windows", binaries...), filepath.Join(t.TempDir(), "bin")
 	out, err := pwsh(t, "./install.ps1 -Version "+version+" -Dir '"+dir+"'", "NUDGE_RELEASES="+fileURL(rel))
 	if err != nil {
 		t.Fatalf("%v %s", err, out)
@@ -190,7 +273,7 @@ func TestThePowerShellScriptInstallsEveryBinaryByDefault(t *testing.T) {
 
 // irm | iex runs the script with no arguments, so the options come from the environment.
 func TestThePowerShellScriptTakesItsOptionsFromTheEnvironmentUnderIex(t *testing.T) {
-	rel, dir := release(t, "windows", ".exe", ""), t.TempDir()
+	rel, dir := release(t, "windows", binaries...), t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "git-mcp.exe"), []byte("echo git-mcp 0.0.1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -207,8 +290,9 @@ func TestThePowerShellScriptTakesItsOptionsFromTheEnvironmentUnderIex(t *testing
 	}
 }
 
-func TestThePowerShellScriptInstallsNothingWhenOneBinaryDoesNotMatchItsSum(t *testing.T) {
-	rel, dir := release(t, "windows", ".exe", "nudge"), t.TempDir()
+func TestThePowerShellScriptInstallsNothingWhenTheArchiveDoesNotMatchItsSum(t *testing.T) {
+	rel, dir := release(t, "windows", binaries...), t.TempDir()
+	corrupt(t, rel)
 	out, err := pwsh(t, "./install.ps1 -Version "+version+" -Dir '"+dir+"'", "NUDGE_RELEASES="+fileURL(rel))
 	if err == nil || !strings.Contains(out, "does not match the release SHA256SUMS") {
 		t.Fatalf("want a refusal, got %v %s", err, out)
@@ -218,8 +302,19 @@ func TestThePowerShellScriptInstallsNothingWhenOneBinaryDoesNotMatchItsSum(t *te
 	}
 }
 
+func TestThePowerShellScriptInstallsNothingWhenTheArchiveLacksABinary(t *testing.T) {
+	rel, dir := release(t, "windows", "nudge", "git-mcp"), t.TempDir()
+	out, err := pwsh(t, "./install.ps1 -Version "+version+" -Dir '"+dir+"'", "NUDGE_RELEASES="+fileURL(rel))
+	if err == nil || !strings.Contains(out, "has no filesystem-mcp.exe") {
+		t.Fatalf("want a refusal, got %v %s", err, out)
+	}
+	if got := installed(t, dir, ".exe"); len(got) != 0 {
+		t.Fatalf("installed %v", got)
+	}
+}
+
 func TestThePowerShellScriptRefusesBadInput(t *testing.T) {
-	rel := release(t, "windows", ".exe", "")
+	rel := release(t, "windows", binaries...)
 	for _, tc := range []struct {
 		args, want string
 	}{
