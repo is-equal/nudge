@@ -431,19 +431,15 @@
   .sl-markdown-content .sl-anchor-link::after {
     inset: --spacing(-2);
   }
-  /* Previous and next. Each one is as wide as its title: previous on the left, next on the right. */
+  /* Previous and next. Each one has half of the row, also when it is alone: next stays on the right. */
   .pagination-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pagination-links a[rel='next'] {
-    margin-inline-start: auto;
+    grid-column: -2;
   }
   .pagination-links a {
     @apply press;
-    flex: 0 1 auto;
-    width: auto;
     padding: --spacing(4);
     background: var(--nudge-surface);
     font-size: var(--text-sm);
@@ -497,6 +493,7 @@
       margin-top: --spacing(2);
     }
     .pagination-links {
+      grid-template-columns: minmax(0, 1fr);
       gap: --spacing(5);
     }
   }
