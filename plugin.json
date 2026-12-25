@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nudge",
   "version": "0.5.1",
-  "description": "Plain rules, skills and an AGENTS.md template that nudge a project toward good practice without boxing the agent in.",
+  "description": "Plain rules, skills, specialist agents and an AGENTS.md template that nudge a project toward good practice without boxing the agent in.",
   "author": {
     "name": "is-equal"
   },
@@ -10,7 +10,8 @@
   "keywords": [
     "agent-skills",
     "agents-md",
-    "rules"
+    "rules",
+    "subagents"
   ],
   "license": "MIT"
 }

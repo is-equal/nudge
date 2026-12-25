@@ -1,7 +1,7 @@
 {
   "name": "nudge",
   "version": "0.5.1",
-  "description": "Plain rules, skills and an AGENTS.md template that nudge a project toward good practice without boxing the agent in.",
+  "description": "Plain rules, skills, specialist agents and an AGENTS.md template that nudge a project toward good practice without boxing the agent in.",
   "author": {
     "name": "is-equal"
   },

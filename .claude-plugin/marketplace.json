@@ -8,7 +8,7 @@
     {
       "name": "nudge",
       "source": "./",
-      "description": "Plain rules, skills and an AGENTS.md template for AI coding agents."
+      "description": "Plain rules, skills, specialist agents and an AGENTS.md template for AI coding agents."
     },
     {
       "name": "nudge-filesystem",
