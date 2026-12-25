@@ -12,6 +12,8 @@ the borders and the times are in `src/styles/tokens.css`.
   back after an OK.
 - **After it:** one set of rules for the three agent tools, skills that write nothing without an OK, and two optional MCP
   servers that check first and can undo.
+- **Also in the plugin:** three specialist agents for a website and its brand. They are a secondary message, so the title
+  and the opening of the home stay about the rules and the skills.
 - **Category:** a small kit of instructions for coding agents. Do not invent a new category.
 
 The pages answer these objections: "my instruction file already works", "will it change my files?", "does it force the

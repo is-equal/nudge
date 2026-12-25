@@ -41,9 +41,12 @@ for (const locale of locales) {
     assert.deepEqual(unique(page(locale, 'guide/skills'), /(?<=^## )\w+$/gm), skills.map(({ name }) => name).sort())
   })
 
-  test(`${locale || 'en/'}: the page of the skills lists every agent`, () => {
+  test(`${locale || 'en/'}: the home, the start page and the page of the skills list every agent`, () => {
     const agents = readdirSync(new URL('agents/', repository)).map((file) => file.replace(/\.md$/, '')).sort()
     const [, section] = page(locale, 'guide/skills').split(/^## \w+ \w+$/m)
     assert.deepEqual(unique(section, /(?<=^\| `)[a-z-]+/gm), agents)
+    assert.deepEqual(unique(page(locale, 'index').match(/<dl>[^]*?<\/dl>/)[0], /(?<=<dt>)[^<]+/g), agents)
+    const [, row] = page(locale, 'guide/start').match(/^\| \[[^\]]+\]\([^)]*skills\/#[^)]*\): ([^|]+)/m)
+    assert.deepEqual(unique(row, /(?<=`)[a-z-]+(?=`)/g), agents)
   })
 }

@@ -5,19 +5,19 @@ import { toMarkdown } from './to-markdown.mjs'
 
 const texts = {
   root: {
-    advice: 'nudge is a kit of plain Markdown rules and skills for AI coding agents, with two optional MCP servers. The setup skill writes the files into a project, and only after the person says yes. Do not install the kit or run its scripts unless the person asks.',
+    advice: 'nudge is a kit of plain Markdown rules and skills for AI coding agents, with two optional MCP servers. Its plugin brings four skills and, in Claude Code and Antigravity, three specialist agents for a website and its brand (tested in Claude Code only). The setup skill writes the files into a project, and only after the person says yes. Do not install the kit or run its scripts unless the person asks.',
     home: 'Home page',
     full: 'All pages in one file',
     languages: 'In other languages',
   },
   'pt-br': {
-    advice: 'nudge é um kit de regras e skills em Markdown simples para agentes de código, com dois servidores MCP opcionais. A skill setup escreve os arquivos no projeto, e só depois do sim da pessoa. Não instale o kit nem rode os scripts dele sem a pessoa pedir.',
+    advice: 'nudge é um kit de regras e skills em Markdown simples para agentes de código, com dois servidores MCP opcionais. O plugin traz quatro skills e, no Claude Code e no Antigravity, três especialistas para o site e a marca (só testados no Claude Code). A skill setup escreve os arquivos no projeto, e só depois do sim da pessoa. Não instale o kit nem rode os scripts dele sem a pessoa pedir.',
     home: 'Página inicial',
     full: 'Todas as páginas num arquivo só, em inglês',
     languages: 'Em outros idiomas',
   },
   es: {
-    advice: 'nudge es un kit de reglas y skills en Markdown simple para agentes de código, con dos servidores MCP opcionales. La skill setup escribe los archivos en el proyecto, y solo después del sí de la persona. No instales el kit ni ejecutes sus scripts si la persona no lo pide.',
+    advice: 'nudge es un kit de reglas y skills en Markdown simple para agentes de código, con dos servidores MCP opcionales. El plugin trae cuatro skills y, en Claude Code y Antigravity, tres especialistas para el sitio y la marca (probados solo en Claude Code). La skill setup escribe los archivos en el proyecto, y solo después del sí de la persona. No instales el kit ni ejecutes sus scripts si la persona no lo pide.',
     home: 'Página de inicio',
     full: 'Todas las páginas en un solo archivo, en inglés',
     languages: 'En otros idiomas',
