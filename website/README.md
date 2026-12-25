@@ -25,6 +25,10 @@ Open <http://localhost:4321/nudge/>. The search works only on the built website:
 
 The first `build` needs the internet, because it downloads the fonts from Google.
 
+The `overrides` in `package.json` give `svgo` the corrected versions of `css-select`, `css-what` and
+`domutils`, because `svgo` 4.1.0 asks for versions with known vulnerabilities. Remove them when
+`svgo` asks for the corrected ones.
+
 An agent tool that starts in this folder finds the docs of Astro as an MCP server, in `.mcp.json`.
 The file is not at the root of the repository, because the root is the `nudge` plugin, and the
 plugin would give that server to each person who installs it.
