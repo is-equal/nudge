@@ -1,6 +1,6 @@
 # Checks the website on a pull request that changes it, and puts it on GitHub Pages from main.
 # It is apart from release.yml, so a page never waits for a release, and a release never waits for
-# a page. The rules, the skills and docs/mcp are here because a test of the website reads them.
+# a page. The rules, the skills, the agents and docs/mcp are here because a test of the website reads them.
 name: website
 
 on:
@@ -9,6 +9,7 @@ on:
     paths:
       - website/**
       - docs/mcp/**
+      - agents/**
       - skills/**
       - templates/rules/**
       - .github/workflows/website.yml
@@ -16,6 +17,7 @@ on:
     paths:
       - website/**
       - docs/mcp/**
+      - agents/**
       - skills/**
       - templates/rules/**
       - .github/workflows/website.yml

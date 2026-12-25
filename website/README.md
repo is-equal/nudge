@@ -34,6 +34,7 @@ plugin would give that server to each person who installs it.
 | Folder or file | What it has |
 |---|---|
 | `src/content/docs/` | the pages in English, the default language; `pt-br/` and `es/` have the translations |
+| `DESIGN.md` | the message, the look and the logo, for a person or an agent that changes a page |
 | `src/sidebar.mjs` | the order of the pages in the menu. Each group is a link of the top bar |
 | `src/address.mjs` | the public address of the website |
 | `src/components/home/Drift.astro` | the picture at the top of the home |

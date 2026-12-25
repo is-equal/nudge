@@ -1,7 +1,7 @@
 # nudge
 
-A small kit of plain instructions for AI coding agents: generic rules, a few skills and an
-`AGENTS.md` template. It nudges a project toward good practice without boxing the agent in, and it
+A small kit of plain instructions for AI coding agents: generic rules, a few skills, three
+specialist agents and an `AGENTS.md` template. It nudges a project toward good practice without boxing the agent in, and it
 works with any agent that reads `AGENTS.md` and Agent Skills.
 
 ## Principles
@@ -22,7 +22,7 @@ works with any agent that reads `AGENTS.md` and Agent Skills.
 Codex needs the Agent Plugins schema 1.0.0. Other agent tools get support when someone uses
 them, from each tool's official docs.
 
-The plugin carries only the skills. The rules and the `AGENTS.md` template are copied into each
+The plugin carries only the skills and the agents. The rules and the `AGENTS.md` template are copied into each
 project, because Claude Code and Codex plugins cannot carry rules, and a rule in the project
 also reaches CI, reviewers and people without the plugin. The setup skill can declare the plugin
 in the project's Claude Code and Codex settings, so each collaborator is offered it.
@@ -35,6 +35,20 @@ in the project's Claude Code and Codex settings, so each collaborator is offered
 | update (`/nudge:update`) | After the plugin updates, or when the doctor reports drift from the kit. |
 | doctor (`/nudge:doctor`) | To check the agent files, for example before a commit that changes them. |
 | explain (`/nudge:explain`) | To understand or explain a plan, a concept, the project or a change: diagram first, macro to micro, every fact checked against the code. The result goes where you want it (an answer, an artifact, a page, slides, or the project's docs in their own format); saving it is your choice. It also checks docs links and diagrams, and restructures pages. |
+
+The plugin also has three specialist agents. Each one answers questions, reviews or changes, in its own
+context, and follows the docs of the project:
+
+| Agent | What it knows |
+|---|---|
+| website-designer (`nudge:website-designer` in Claude Code) | The message, the design, the texts and the accessibility of a website |
+| website-seo (`nudge:website-seo`) | How people, search engines and AI models find a website |
+| brand-designer (`nudge:brand-designer`) | Logos, symbols, icons, colors and typography |
+
+Claude Code and Antigravity load them from `agents/`
+([Claude Code](https://code.claude.com/docs/en/plugins-reference),
+[Antigravity](https://antigravity.google/docs/build-plugins)); they are tested in Claude Code only. A Codex
+plugin has no place for agents ([Codex](https://developers.openai.com/codex/plugins/build)).
 
 The skills run the `nudge` CLI for their deterministic part (see Install). The doctor also runs
 alone, for example in CI: `nudge doctor ai PATH [--changed] --kit KIT` (exit code 1 on an error),
@@ -174,6 +188,7 @@ the project.
 | `skills/update/` | Brings the kit copies of a project up to the kit; `nudge sync` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `nudge doctor` is the deterministic part |
 | `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams with `nudge explain`; `references/` has the details |
+| `agents/` | The specialist agents, with no fact of a project; `.claude/agents/` has links to them, so this repository uses them too |
 | `cmd/` | The Go commands: the `nudge` CLI, git-mcp and filesystem-mcp |
 | `internal/` | Their packages: `skills/` for the part of each skill that the CLI runs, `install/` for the tests of the install scripts, the others for the MCP servers |
 | `docs/mcp/` | The tools and the contract of the MCP servers |

@@ -6,7 +6,7 @@ repository, for people and for agents, and [README.md](README.md) says where eac
 ## Before you start
 
 - For a small fix, open a pull request.
-- For a new skill, rule or agent tool, or a change in what the kit does, open an issue first. The
+- For a new skill, agent, rule or agent tool, or a change in what the kit does, open an issue first. The
   kit is small on purpose, and an agent tool comes in only when the owner uses it.
 
 ## Check your change
@@ -14,7 +14,7 @@ repository, for people and for agents, and [README.md](README.md) says where eac
 | You changed | You need | Run |
 |---|---|---|
 | anything | Go 1.27 or later | `bash scripts/check.sh` |
-| `website/`, `docs/mcp/`, `skills/` or `templates/rules/` | the Node of `website/.nvmrc` | `npm ci --ignore-scripts` and `npm run check`, in `website/` |
+| `website/`, `docs/mcp/`, `agents/`, `skills/` or `templates/rules/` | the Node of `website/.nvmrc` | `npm ci --ignore-scripts` and `npm run check`, in `website/` |
 
 The tests of `install.ps1` run only when `pwsh` is installed. The pull request runs them too.
 
