@@ -28,7 +28,7 @@ test('a block of code keeps its language, its spaces, its tabs and its empty lin
 
 test('a link to a page goes to its Markdown, and a link to another site stays', () => {
   const html = '<p><a href="/nudge/es/reference/if/#x">a</a> <a href="/nudge/es/">b</a> <a href="https://a.org/b/">c</a></p>'
-  assert.equal(bodyOf(html), '[a](/nudge/es/reference/if/index.md#x) [b](/nudge/es/index.md) [c](https://a.org/b/)')
+  assert.equal(bodyOf(html), '[a](https://is-equal.github.io/nudge/es/reference/if/index.md#x) [b](https://is-equal.github.io/nudge/es/index.md) [c](https://a.org/b/)')
 })
 
 test('a | in a table does not break it', () => {

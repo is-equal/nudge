@@ -1,5 +1,5 @@
-import { locales, site } from '../address.mjs'
-import { fullAddress, indexAddress, localeOf, markdownAddress, markdownLink, pageAddress } from './address.mjs'
+import { locales } from '../address.mjs'
+import { fullAddress, indexAddress, localeOf, markdownAddress, markdownLink, pageAddress, wholeAddress } from './address.mjs'
 import { attributesOf } from './html-tree.mjs'
 import { toMarkdown } from './to-markdown.mjs'
 
@@ -29,7 +29,7 @@ export function readTextPage(id, html) {
   const tags = [...html.matchAll(/<meta\s((?:"[^"]*"|'[^']*'|[^"'>])*)>/g)].map(([, text]) => attributesOf(text))
   const content = (name) => tags.find((tag) => tag.name === name)?.content ?? ''
   if (content('robots').includes('noindex')) return undefined
-  const markdown = toMarkdown(html, { path: id || 'home', addressOf: markdownLink, index: indexAddress(localeOf(id)) })
+  const markdown = toMarkdown(html, { path: id || 'home', addressOf: markdownLink, index: wholeAddress(indexAddress(localeOf(id))) })
   return { id, markdown, title: markdown.match(/^# (.*)/)[1], description: content('description') }
 }
 
@@ -41,20 +41,20 @@ export function indexFile(locale, pages, sidebar) {
     if (!found) throw new Error(`llms.txt: src/sidebar.mjs names a page that does not exist: ${idOf(slug)}`)
     return found
   }
-  const linkOf = ({ id, title }) => `[${title}](${markdownAddress(id)})`
+  const linkOf = ({ id, title }) => `[${title}](${wholeAddress(markdownAddress(id))})`
   const home = pages.get(locale === 'root' ? '' : locale)
   const { advice, home: homeLabel, full, languages } = texts[locale]
   const others = Object.entries(locales)
     .filter(([other]) => other !== locale)
-    .map(([other, { label }]) => `[${label}](${indexAddress(other)})`)
+    .map(([other, { label }]) => `[${label}](${wholeAddress(indexAddress(other))})`)
   const section = (label, items) => `## ${label}\n\n${items.map((item) => `- ${linkOf(item)}: ${item.description}`).join('\n')}`
   const sections = sectionsOf(sidebar, locales[locale].lang).map(({ label, slugs }) => section(label ?? page(slugs[0]).title, slugs.map(page)))
   return `${[
     '# nudge',
     `> ${home.description}`,
-    `Base URL: ${site}${pageAddress(home.id)}`,
+    `Base URL: ${wholeAddress(pageAddress(home.id))}`,
     advice,
-    `- [${full}](${fullAddress})\n- ${languages}: ${others.join(', ')}`,
+    `- [${full}](${wholeAddress(fullAddress)})\n- ${languages}: ${others.join(', ')}`,
     section(homeLabel, [home]),
     ...sections,
   ].join('\n\n')}\n`
@@ -79,8 +79,8 @@ export function fullFile(pages, sidebar) {
   const slugs = sectionsOf(sidebar, locales.root.lang).flatMap(({ slugs }) => slugs)
   const own = ['', ...slugs].map((slug) => pages.get(slug))
   // The notice of each page is the same, so the top of the file has it once.
-  const parts = own.map(({ id, markdown }) => markdown.trimEnd().replace(/\n\n(?:>.*\n?)+/, `\n\n${markdownAddress(id)}\n`))
+  const parts = own.map(({ id, markdown }) => markdown.trimEnd().replace(/\n\n(?:>.*\n?)+/, `\n\n${wholeAddress(markdownAddress(id))}\n`))
   const { description } = pages.get('')
-  const top = `# nudge\n\n> ${description}\n\n${texts.root.advice}\n\nEach page starts with its title and its address. The index is [llms.txt](${indexAddress('root')}).`
+  const top = `# nudge\n\n> ${description}\n\n${texts.root.advice}\n\nEach page starts with its title and its address. The index is [llms.txt](${wholeAddress(indexAddress('root'))}).`
   return `${[top, ...parts].join('\n\n---\n\n')}\n`
 }

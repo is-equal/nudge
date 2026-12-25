@@ -1,4 +1,4 @@
-import { base, locales } from '../address.mjs'
+import { base, locales, site } from '../address.mjs'
 
 const otherLocales = Object.keys(locales).filter((locale) => locale !== 'root')
 
@@ -27,10 +27,16 @@ export function indexAddress(locale) {
 
 export const fullAddress = `${base}/llms-full.txt`
 
-/** The link of a page in its Markdown version: the pages go to their Markdown, and the rest stays. */
+/** A text file has whole addresses, because a person can paste it in a chat, away from the website. */
+export function wholeAddress(address) {
+  return site + address
+}
+
+/** The link of a page in its Markdown version: the pages go to their Markdown, and another website stays. */
 export function markdownLink(href) {
   const [address, hash] = href.split('#')
-  if (!address.startsWith(`${base}/`) || !address.endsWith('/')) return href
+  if (!address.startsWith(`${base}/`)) return href
+  if (!address.endsWith('/')) return wholeAddress(href)
   const id = address.slice(base.length + 1, -1)
-  return markdownAddress(id) + (hash ? `#${hash}` : '')
+  return wholeAddress(markdownAddress(id)) + (hash ? `#${hash}` : '')
 }

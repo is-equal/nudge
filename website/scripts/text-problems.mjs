@@ -28,7 +28,8 @@ export function textProblems({ texts, pages, sources }, { site, base, locales })
     ...[...expected].filter(([path, html]) => !linksTo(html, 'describedby', `${base}/${indexPath(localeOf(path))}`)).map(([path]) => `${path}: its page has no link to the llms.txt of its language`),
     ...markdown.flatMap(([path, text]) => leftovers(text).map((line) => `${path}: HTML or JSX in the text: ${line}`)),
     ...markdown.flatMap(([path, text]) => missingCode(text, sourceOf.get(path) ?? '').map((code) => `${path}: a block of code of the page is missing or different: ${code}`)),
-    ...[...texts].flatMap(([path, text]) => brokenLinks(text, texts, base).map((link) => `${path}: ${link}: no text file has this address`)),
+    ...[...texts].flatMap(([path, text]) => brokenLinks(text, texts, `${site}${base}/`).map((link) => `${path}: ${link}: no text file has this address`)),
+    ...[...texts].flatMap(([path, text]) => linksOf(text).filter((link) => !/^(https?:|mailto:|#)/.test(link)).map((link) => `${path}: ${link}: the link is not a whole address`)),
     ...Object.keys(locales).flatMap((locale) => indexProblems(indexPath(locale), { texts, site, base, own: markdown.map(([path]) => path).filter((path) => localeOf(path) === locale) })),
     ...(texts.has('llms-full.txt') ? [] : ['llms-full.txt: the file does not exist']),
   ]
@@ -67,8 +68,8 @@ function linksOf(text) {
   return [...proseOf(text).matchAll(/\]\(([^)\s]+)\)/g)].map(([, link]) => link)
 }
 
-function brokenLinks(text, texts, base) {
-  return linksOf(text).filter((link) => link.startsWith('/') && !(link.startsWith(`${base}/`) && texts.has(link.slice(base.length + 1).split('#')[0])))
+function brokenLinks(text, texts, root) {
+  return linksOf(text).filter((link) => link.startsWith(root) && !texts.has(link.slice(root.length).split('#')[0]))
 }
 
 /** The index of a language has the form of https://llmstxt.org, and names each page of the language once and no other. */
