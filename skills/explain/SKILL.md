@@ -7,7 +7,8 @@ description: Explains things so people understand them - a plan, a concept, the 
   result goes where the person wants it - an answer, an artifact, a page, a canvas or slides,
   or the project's docs in their own format (a guide, a page, an ADR). Use it to explain or
   understand a plan, a concept or the project, to write or change a doc, draw a diagram, split
-  or merge pages, or find what a change means for the docs. Don't use it for code comments
+  or merge pages, or find what a change means for the docs. It shows a change to the project's
+  files and writes it only after the person's OK. Don't use it for code comments
   alone, commit messages, UI strings or agent instruction files.
 compatibility: The checks need the nudge CLI (the kit's install script) and git; rsvg-convert
   renders diagrams to PNG.
@@ -62,6 +63,12 @@ If the purpose is not clear, ask. A view made for review is never the source of 
 docs: an accepted proposal moves into the docs in their own format.
 
 ## 3. Do the task
+
+Before you write in the project, show the person the full diff, with the files that you create, move
+or delete, and write only after their OK. A request to write a doc is not yet that OK, because the
+person has not seen the text. Show a later change that this OK does not cover, such as a fix of a link in
+another file, and ask again. If you cannot ask, leave the project as it is and return the diff. An
+answer in the chat and a file outside the repository need no OK.
 
 - **Write or change a doc.** Use the format that the person asks for or the project uses (a
   guide, a page, an ADR), with its template and frontmatter when it has them. Let the models
