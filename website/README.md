@@ -43,7 +43,8 @@ plugin would give that server to each person who installs it.
 | `src/markdown/` | the text versions for AI models: `llms.txt`, `llms-full.txt` and the `index.md` of each page |
 | `scripts/` | the checks |
 | `src/assets/logo.svg` | the logo, inline in the top bar, so its word follows the theme |
-| `public/favicon.svg`, `preview.png` | the icon and the image of a shared link |
+| `public/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | the icon, its copy for a browser without SVG icons, and the one of an iPhone |
+| `public/preview.png` | the image of a shared link |
 
 ## Write a page
 

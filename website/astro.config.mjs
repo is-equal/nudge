@@ -8,6 +8,9 @@ import { sidebar } from './src/sidebar.mjs'
 // A link preview needs the whole address.
 const preview = `${site}${base}/preview.png`
 
+// The image shows only the logo, so its text is the same in the three languages.
+const previewText = 'nudge'
+
 const letters = { provider: fontProviders.google(), subsets: ['latin', 'latin-ext'], styles: ['normal'] }
 
 export default defineConfig({
@@ -49,8 +52,13 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image', content: preview } },
         { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
         { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
-        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'nudge: plain rules for coding agents' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: previewText } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: preview } },
+        { tag: 'meta', attrs: { name: 'twitter:image:alt', content: previewText } },
+        // For a browser that takes no SVG icon. With the size, the others choose the SVG.
+        { tag: 'link', attrs: { rel: 'icon', href: `${base}/favicon.ico`, sizes: '32x32' } },
+        // The home screen of an iPhone takes no SVG.
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}/apple-touch-icon.png` } },
       ],
       components: {
         Head: './src/components/overrides/Head.astro',
