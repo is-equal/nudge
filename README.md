@@ -188,7 +188,7 @@ the project.
 | `skills/update/` | Brings the kit copies of a project up to the kit; `nudge sync` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `nudge doctor` is the deterministic part |
 | `skills/explain/` | Explains plans, concepts, the project and changes, and checks docs links and diagrams with `nudge explain`; `references/` has the details |
-| `agents/` | The specialist agents, with no fact of a project; `.claude/agents/` has links to them, so this repository uses them too |
+| `agents/` | The specialist agents, with no fact of a project; `.claude/agents/` and `.agents/agents/` have links to them, so this repository uses them too, in Claude Code and Antigravity |
 | `cmd/` | The Go commands: the `nudge` CLI, git-mcp and filesystem-mcp |
 | `internal/` | Their packages: `skills/` for the part of each skill that the CLI runs, `install/` for the tests of the install scripts, the others for the MCP servers |
 | `docs/mcp/` | The tools and the contract of the MCP servers |
