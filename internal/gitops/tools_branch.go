@@ -117,16 +117,58 @@ func (s *service) deleteBranch(ctx context.Context, _ *contract.Call, r *repo, i
 	}
 	flag := map[bool]string{true: "-D", false: "-d"}[in.Force]
 	res := contract.Result{Resources: []string{r.display(), "refs/heads/" + in.Name}}
+	data := map[string]any{"name": in.Name, "tip": tip, "restore": fmt.Sprintf("git branch %s %s", in.Name, tip)}
 	if _, err := r.run(ctx, spec{args: []string{"branch", flag, "--end-of-options", in.Name}}); err != nil {
 		res.Summary, res.Errors = "Could not delete the branch", []*contract.Error{err}
-		if strings.Contains(err.Message, "not fully merged") {
-			res.Errors = []*contract.Error{contract.Errorf(contract.InvalidState, "branch %s is not fully merged; merge it, or delete with force if the server allows it", in.Name)}
+		if !strings.Contains(err.Message, "not fully merged") {
+			return res
 		}
-		return res
+		// git calls a branch unmerged when its commits came to HEAD by cherry-pick or rebase, with
+		// other shas. Their changes are in HEAD then, so the deletion loses no work.
+		picked, missing := r.cherry(ctx, tip)
+		if picked == 0 || len(missing) > 0 {
+			message := fmt.Sprintf("branch %s is not fully merged; merge it, or delete with force if the server allows it", in.Name)
+			if picked > 0 {
+				message = fmt.Sprintf("branch %s is not fully merged: HEAD has the changes of %d of its commits, and not of %s; merge it, or delete with force if the server allows it",
+					in.Name, picked, strings.Join(missing, ", "))
+			}
+			res.Errors = []*contract.Error{contract.Errorf(contract.InvalidState, "%s", message)}
+			return res
+		}
+		if _, err := r.run(ctx, spec{args: []string{"branch", "-D", "--end-of-options", in.Name}}); err != nil {
+			res.Errors = []*contract.Error{err}
+			return res
+		}
+		res.Errors = nil
+		data["merged_by"], data["equivalent_commits"] = "cherry_pick", picked
 	}
 	res.Summary = fmt.Sprintf("Deleted branch %s (was %s)", in.Name, shortSHA(tip))
-	res.Data = map[string]any{"name": in.Name, "tip": tip, "restore": fmt.Sprintf("git branch %s %s", in.Name, tip)}
+	res.Data = data
 	return res
+}
+
+// maxMissingCommits bounds the commits that a refused deletion names.
+const maxMissingCommits = 10
+
+// cherry compares the commits that tip has and HEAD lacks with the commits of HEAD, by their
+// changes: picked counts the ones whose change HEAD has under another sha, and missing names the
+// others as "short sha subject". git leaves merge commits out of this comparison.
+func (r *repo) cherry(ctx context.Context, tip string) (picked int, missing []string) {
+	out, err := r.try(ctx, spec{args: []string{"cherry", "-v", "--abbrev=7", "HEAD", tip}, readOnly: true})
+	if err != nil || out.failed() {
+		return 0, nil
+	}
+	for _, l := range nonEmptyLines(out.stdout) {
+		switch mark, rest, _ := strings.Cut(l, " "); {
+		case mark == "-":
+			picked++
+		case len(missing) < maxMissingCommits:
+			missing = append(missing, clip(rest, 80))
+		default:
+			return picked, append(missing, "more")
+		}
+	}
+	return picked, missing
 }
 
 func (s *service) registerBranchWriteTools() {
@@ -141,7 +183,8 @@ func (s *service) registerBranchWriteTools() {
 		Description: "Renames a local branch. Fails if the new name exists. It does not change remotes."},
 		s.renameBranch)
 	addTool(s, contract.Tool{Name: "git_delete_branch", Title: "Delete branch", Effect: contract.Destructive,
-		Description: "Deletes a local branch that is fully merged. The current branch cannot be deleted. With force it also deletes an unmerged branch, which needs the server flag --allow-destructive. " +
+		Description: "Deletes a local branch that is fully merged, or whose commits all came to HEAD by cherry-pick or rebase, so HEAD has their changes under other shas. " +
+			"The current branch cannot be deleted. A refusal names the commits whose changes HEAD lacks. With force it also deletes an unmerged branch, which needs the server flag --allow-destructive. " +
 			"Returns the tip sha and the command that restores the branch."},
 		s.deleteBranch)
 }

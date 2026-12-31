@@ -40,6 +40,34 @@ func TestDeletingAnUnmergedBranchNeedsTheForceFlagAndTheServerSwitch(t *testing.
 	ok(t, destructive(t, dir), "git_delete_branch", args{"name": "work", "force": true})
 }
 
+func TestABranchWhoseCommitsWereCherryPickedIsDeletedWithoutForce(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "switch", "-q", "-c", "work")
+	picked := commitFile(t, dir, "w.txt", "w\n", "feat: work")
+	git(t, dir, "branch", "half")
+	git(t, dir, "switch", "-q", "half")
+	commitFile(t, dir, "h.txt", "h\n", "feat: the other half")
+	git(t, dir, "switch", "-q", "main")
+	commitFile(t, dir, "m.txt", "m\n", "feat: main moves")
+	git(t, dir, "cherry-pick", picked)
+	c := connect(t, dir)
+
+	r := c.Call("git_delete_branch", args{"name": "half"})
+	wantCode(t, r, contract.InvalidState)
+	if m := r.Errors[0].Message; !strings.Contains(m, "1 of its commits") || !strings.Contains(m, "feat: the other half") {
+		t.Fatalf("the refusal must name the commit that HEAD lacks: %s", m)
+	}
+
+	r = ok(t, c, "git_delete_branch", args{"name": "work"})
+	if field[string](t, r, "merged_by") != "cherry_pick" || field[string](t, r, "tip") != picked {
+		t.Fatalf("want the deletion of a cherry-picked branch with its tip: %s", r.Data)
+	}
+	if strings.Contains(git(t, dir, "branch", "--list", "work"), "work") {
+		t.Fatal("the branch is still there")
+	}
+}
+
 func TestSwitchingNeverDiscardsLocalChanges(t *testing.T) {
 	t.Parallel()
 	dir := seededRepo(t)
