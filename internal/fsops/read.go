@@ -15,7 +15,7 @@ import (
 )
 
 type readIn struct {
-	Items           []readItem `json:"items" jsonschema:"files to read; each item has a path and an optional line range"`
+	Items           []readItem `json:"items" jsonschema:"files to read; each item has a path and, optionally, a line range, or a heading or a list item of a Markdown file"`
 	MaxBytesPerFile int        `json:"max_bytes_per_file,omitempty" jsonschema:"content limit for each file in bytes; default 32768"`
 	LineNumbers     bool       `json:"line_numbers,omitempty" jsonschema:"prefix each line with its number and a tab"`
 }
@@ -24,6 +24,8 @@ type readItem struct {
 	Path      string `json:"path" jsonschema:"file path"`
 	StartLine int    `json:"start_line,omitempty" jsonschema:"first line to return, counted from 1"`
 	EndLine   int    `json:"end_line,omitempty" jsonschema:"last line to return, included"`
+	Heading   string `json:"heading,omitempty" jsonschema:"Markdown: return the whole section under this heading, up to the next heading of the same or a higher level; the title or a part that only one title has, with or without the # marks; not with a line range"`
+	Item      int    `json:"item,omitempty" jsonschema:"Markdown: return the whole numbered list item with this number, with its paragraphs and sublists; with heading, the item of that section; not with a line range"`
 }
 
 // unreadOut is an item that the response had no room for.
@@ -43,6 +45,8 @@ type fileOut struct {
 	EndLine    int    `json:"end_line"`
 	Content    string `json:"content"`
 	Truncated  bool   `json:"truncated"`
+	// Heading is the title of the section that a read by heading found.
+	Heading string `json:"heading,omitempty"`
 	// NextLine is where the next read goes on, when the content was cut after a whole line.
 	NextLine int                 `json:"next_line,omitempty"`
 	Error    *contract.ItemError `json:"error,omitempty"`
@@ -65,12 +69,15 @@ func (f *server) addReadTools() {
 		contract.At("items", contract.MinItems(1)),
 		contract.At("items.[].start_line", contract.Range(1, 1<<30)),
 		contract.At("items.[].end_line", contract.Range(1, 1<<30)),
+		contract.At("items.[].heading", contract.Length(1, 300)),
+		contract.At("items.[].item", contract.Range(1, 1<<20)),
 		contract.At("max_bytes_per_file", contract.Range(1, float64(f.opts.MaxFileBytes))),
 	)
 	contract.Add(f.s, contract.Tool{
 		Name:  "filesystem_read_files",
 		Title: "Read files",
-		Description: "Read one or more text files of the project, whole or by line range; use it instead of cat, head, tail or sed -n. Use it to see a file before you change it. " +
+		Description: "Read one or more text files of the project, whole or by line range; use it instead of cat, head, tail, sed -n or awk. Use it to see a file before you change it. " +
+			"For a part of a Markdown file, pass heading or item and not a guessed line range: the result is the whole section or the whole numbered list item, with its start_line and end_line. " +
 			"For each file it returns the content, the sha256 of the whole file, the size, the total number of lines and the lines returned. " +
 			"Pass the sha256 later as expected_sha256 when you change the file.\n\n" +
 			"Paths inside .git are refused (they can hold credentials); use git-mcp. Limits: binary files return an error with their size and sha256 and no content. A file larger than the server file limit needs start_line and end_line. " +
@@ -210,6 +217,10 @@ func (f *server) readOne(ac *access, it readItem, maxBytes, jsonRoom int, number
 	if it.StartLine > 0 && it.EndLine > 0 && it.EndLine < it.StartLine {
 		return fileOut{}, contract.Errorf(contract.InvalidArgument, "end_line is before start_line")
 	}
+	bySection := it.Heading != "" || it.Item > 0
+	if bySection && (it.StartLine > 0 || it.EndLine > 0) {
+		return fileOut{}, contract.Errorf(contract.InvalidArgument, "pass heading or item, or a line range, not both")
+	}
 	file, st, err := openRead(l)
 	if st != nil && st.IsDir() {
 		return fileOut{}, contract.Errorf(contract.InvalidState, "the path is a directory; use filesystem_list_directory")
@@ -235,6 +246,19 @@ func (f *server) readOne(ac *access, it readItem, maxBytes, jsonRoom int, number
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return fileOut{}, fsError(err, it.Path)
+	}
+	if bySection {
+		text, err := io.ReadAll(file)
+		if err != nil {
+			return fileOut{}, fsError(err, it.Path)
+		}
+		var e *contract.Error
+		if it.StartLine, it.EndLine, out.Heading, e = findSection(string(text), it.Heading, it.Item); e != nil {
+			return out, e
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return fileOut{}, fsError(err, it.Path)
+		}
 	}
 	if err := fillLines(&out, file, it, maxBytes, jsonRoom, numbered); err != nil {
 		return out, err

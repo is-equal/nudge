@@ -49,6 +49,18 @@ An agent can read and search text with these tools alone.
 `filesystem_read_files` takes `line_numbers`: each line starts with its number and a tab, and
 `max_bytes_per_file` and the response budget count that prefix.
 
+**A part of a Markdown file.** An item of `filesystem_read_files` takes `heading` or `item` in
+place of a line range, because a guessed range can end before the section does:
+
+- `heading` returns the whole section, from the heading to the line before the next heading of
+  the same or a higher level. It is the title, or a part that only one title has, with or without
+  the `#` marks. Several matches fail with `INVALID_ARGUMENT` and their lines; no match fails with
+  `RESOURCE_NOT_FOUND` and some titles of the file.
+- `item` returns the whole numbered list item with that number, with its paragraphs and sublists,
+  up to the next item of its list. With `heading`, it is the item of that section.
+- The result has `start_line`, `end_line` and the `heading` found. A heading or a number inside a
+  fenced code block does not count, and a nested numbered item is not found.
+
 **Large reads.** The files of one `filesystem_read_files` call share the response: about 90% of
 `--max-response-bytes` is for them. What does not fit is never lost in silence:
 

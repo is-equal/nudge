@@ -52,6 +52,76 @@ func TestReadReturnsTheHashOfTheWholeFileForALineRange(t *testing.T) {
 	}
 }
 
+func TestReadByHeadingOrItemReturnsTheWholeSectionOrListItem(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	doc := "# Language\n" + // 1
+		"\n" +
+		"## 2.5 Tasks\n" + // 3
+		"\n" +
+		"1. First.\n" + // 5
+		"2. Second, with three questions:\n" + // 6
+		"\n" +
+		"   - who?\n" + // 8
+		"   - when?\n" +
+		"\n" +
+		"   ```\n" + // 11
+		"   # not a heading\n" +
+		"3. not an item\n" +
+		"   ```\n" + // 14
+		"\n" +
+		"   The last paragraph of the item.\n" + // 16
+		"3. Third.\n" + // 17
+		"\n" +
+		"Text after the list.\n" + // 19
+		"\n" +
+		"### Details\n" + // 21
+		"\n" +
+		"More.\n" + // 23
+		"\n" +
+		"## 2.6 Errors\n" + // 25
+		"\n" +
+		"1. Only.\n" // 27
+	e.put("docs/language.md", doc)
+	span := func(kv ...any) (int, int, string) {
+		t.Helper()
+		d, ok := read(e, ch(append([]any{"path", "docs/language.md"}, kv...)...))
+		if !ok {
+			t.Fatalf("%v failed: %+v", kv, d.Files[0])
+		}
+		return d.Files[0].StartLine, d.Files[0].EndLine, d.Files[0].Content
+	}
+	if s, end, text := span("heading", "2.5 Tasks"); s != 3 || end != 23 || !strings.HasPrefix(text, "## 2.5 Tasks\n") || !strings.HasSuffix(text, "More.\n") {
+		t.Fatalf("a section runs to the next heading of its level, subsections included: %d-%d %q", s, end, text)
+	}
+	if s, end, _ := span("heading", "## details"); s != 21 || end != 23 {
+		t.Fatalf("the # marks and the case of the title do not matter: %d-%d", s, end)
+	}
+	if s, end, _ := span("heading", "Errors"); s != 25 || end != 27 {
+		t.Fatalf("a part that only one title has names it: %d-%d", s, end)
+	}
+	if s, end, text := span("heading", "2.5 Tasks", "item", 2); s != 6 || end != 16 || !strings.HasSuffix(text, "The last paragraph of the item.\n") {
+		t.Fatalf("an item has its sublists, code and paragraphs, up to the next item: %d-%d %q", s, end, text)
+	}
+	if s, end, _ := span("heading", "2.5 Tasks", "item", 3); s != 17 || end != 17 {
+		t.Fatalf("the last item ends before the text after the list: %d-%d", s, end)
+	}
+	for name, c := range map[string]struct {
+		item map[string]any
+		code contract.Code
+	}{
+		"no such heading":          {ch("path", "docs/language.md", "heading", "Gone"), contract.ResourceNotFound},
+		"two headings match":       {ch("path", "docs/language.md", "heading", "2."), contract.InvalidArgument},
+		"the item is in two lists": {ch("path", "docs/language.md", "item", 1), contract.InvalidArgument},
+		"no such item":             {ch("path", "docs/language.md", "heading", "Errors", "item", 2), contract.ResourceNotFound},
+		"a heading and a range":    {ch("path", "docs/language.md", "heading", "Errors", "start_line", 2), contract.InvalidArgument},
+	} {
+		if d, ok := read(e, c.item); ok || d.Files[0].Error == nil || d.Files[0].Error.Code != c.code {
+			t.Errorf("%s: want %s, got %+v", name, c.code, d.Files[0])
+		}
+	}
+}
+
 func TestReadOfABinaryFileReportsUnsupportedContentWithItsHash(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
