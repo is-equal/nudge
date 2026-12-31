@@ -52,7 +52,8 @@ plugin has no place for agents ([Codex](https://developers.openai.com/codex/plug
 
 The skills run the `nudge` CLI for their deterministic part (see Install). The doctor also runs
 alone, for example in CI: `nudge doctor ai PATH [--changed] --kit KIT` (exit code 1 on an error),
-where KIT is the kit root (a clone, or the plugin folder).
+where KIT is the kit root (a clone, or the plugin folder). Without `--kit` and `NUDGE_KIT`, the
+doctor and `nudge sync` use the nudge plugin that Claude Code installed, and say which.
 
 ## Layouts and agent tools
 

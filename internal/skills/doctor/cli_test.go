@@ -182,3 +182,34 @@ func TestNudgeKitGivesTheKitWhenTheFlagIsMissing(t *testing.T) {
 		t.Fatalf("sync without a kit: exit %d\n%s", code, out.String())
 	}
 }
+
+func TestTheDoctorFindsTheKitOfTheInstalledPlugin(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", config)
+	if got := installedKit("0.6.0"); got != "" {
+		t.Fatalf("no plugin is installed, got %q", got)
+	}
+	for _, v := range []string{"0.5.1", "0.6.0", "0.10.0", "broken"} {
+		dir := filepath.Join(config, "plugins", "cache", "nudge", "nudge", v, "templates", "rules")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if v == "broken" {
+			continue
+		}
+		for _, f := range []string{filepath.Join(dir, "..", "AGENTS.md"), filepath.Join(dir, "agent-instructions.md")} {
+			if err := os.WriteFile(f, []byte("# kit\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for version, want := range map[string]string{"0.6.0": "0.6.0", "0.5.1": "0.5.1", "0.7.3": "0.10.0", "dev": "0.10.0"} {
+		if got := filepath.Base(installedKit(version)); got != want {
+			t.Errorf("binary %s: want the kit %s, got %s", version, want, got)
+		}
+	}
+	var out strings.Builder
+	if kit := openKit(&out, "0.6.0", ""); filepath.Base(kit) != "0.6.0" || !strings.Contains(out.String(), "note kit: ") {
+		t.Fatalf("openKit must use the installed plugin and say so: %q %q", kit, out.String())
+	}
+}

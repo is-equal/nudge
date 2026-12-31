@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	set := map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"),
+	set := map[string]string{"HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": "", "XDG_CONFIG_HOME": filepath.Join(home, "xdg"),
 		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "SSH_AUTH_SOCK": "",
 		"GIT_AUTHOR_NAME": "Test User", "GIT_COMMITTER_NAME": "Test User",
 		"GIT_AUTHOR_EMAIL": "test@example.com", "GIT_COMMITTER_EMAIL": "test@example.com"}

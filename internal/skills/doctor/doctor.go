@@ -96,8 +96,8 @@ Check a project's agent instruction files against the nudge kit. It never writes
 PATH is the project root (default: the current folder). Only the ai layer exists. Each finding is
 one line that starts with ok, warn or error; the exit code is 1 when there is an error.
 --changed also lists the agent files that git sees as changed, for the judgment checks.
---kit DIR is the kit root (default: $NUDGE_KIT); without it, the comparisons with the kit are
-skipped.
+--kit DIR is the kit root (default: $NUDGE_KIT, then the nudge plugin that Claude Code
+installed); when none is found, the comparisons with the kit are skipped.
 
 The checks of one agent tool run only when the project uses that tool: the line
 "Agent tools: ..." in the instruction file names the tools; without the line, the tool files show
@@ -148,7 +148,8 @@ func Main(version string, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// kitFlag adds --kit, whose default is $NUDGE_KIT.
+// kitFlag adds --kit, whose default is $NUDGE_KIT. openKit looks for the installed plugin when
+// both are empty.
 func kitFlag(cmd *cli.Command) *string {
 	return cmd.String("kit", os.Getenv("NUDGE_KIT"), "")
 }
@@ -160,7 +161,10 @@ func kitFlag(cmd *cli.Command) *string {
 // A "dev" build never warns.
 func openKit(w io.Writer, version, dir string) string {
 	if dir == "" {
-		return ""
+		if dir = installedKit(version); dir == "" {
+			return ""
+		}
+		fmt.Fprintf(w, "note kit: %s, the installed plugin; pass --kit or set NUDGE_KIT for another\n", dir)
 	}
 	kit, err := filepath.Abs(dir)
 	if err != nil || !isFile(filepath.Join(kit, "templates", "AGENTS.md")) ||
@@ -181,6 +185,36 @@ func openKit(w io.Writer, version, dir string) string {
 		}
 	}
 	return resolve(kit)
+}
+
+// installedKit finds the nudge plugin that Claude Code installed, in the plugin cache of its
+// config folder, so a person who runs the doctor by hand gets the comparisons with the kit
+// without a flag. It prefers the version of the binary, and takes the newest otherwise. Other
+// agent tools keep their plugins elsewhere, and there --kit or NUDGE_KIT names the kit.
+func installedKit(version string) string {
+	base := os.Getenv("CLAUDE_CONFIG_DIR")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		base = filepath.Join(home, ".claude")
+	}
+	found, _ := filepath.Glob(filepath.Join(base, "plugins", "cache", "*", "nudge", "*"))
+	have, _ := contract.Describe(version)
+	best := ""
+	for _, dir := range found {
+		if !isFile(filepath.Join(dir, "templates", "AGENTS.md")) || !isFile(filepath.Join(dir, "templates", "rules", "agent-instructions.md")) {
+			continue
+		}
+		if filepath.Base(dir) == have {
+			return dir
+		}
+		if best == "" || contract.Older(filepath.Base(best), filepath.Base(dir)) {
+			best = dir
+		}
+	}
+	return best
 }
 
 // git runs git in dir, with stdin as its input. --no-optional-locks keeps `git status` from
