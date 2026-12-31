@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/is-equal/nudge/internal/contract"
 	"github.com/is-equal/nudge/internal/pathglob"
@@ -29,6 +30,7 @@ type searchIn struct {
 	CaseSensitive  *bool    `json:"case_sensitive,omitempty" jsonschema:"default true"`
 	OutputMode     string   `json:"output_mode,omitempty" jsonschema:"files (default): paths; count: matches per file; content: lines"`
 	Context        int      `json:"context,omitempty" jsonschema:"lines around each match, 0-10; content only"`
+	LineLength     int      `json:"line_length,omitempty" jsonschema:"most characters of a line to return, 20-4096; default 200; content only. Raise it for a file with long lines, such as a doc with one paragraph per line"`
 	Multiline      bool     `json:"multiline,omitempty" jsonschema:"match over the whole file, so \\n and (?s) work; line and end_line give the span"`
 	Sort           string   `json:"sort,omitempty" jsonschema:"path (default), or modified: newest first, with the time"`
 	IncludeIgnored bool     `json:"include_ignored,omitempty" jsonschema:"also search what .gitignore ignores; default false"`
@@ -63,7 +65,7 @@ func (f *server) addSearchTool() {
 		Name:  "filesystem_search",
 		Title: "Search files",
 		Description: "Find files by name, or by content with a literal string or a regex (Go RE2), below a directory of the project; use it instead of grep, rg or find on files. " +
-			"Files ignored by git are skipped when git is available. output_mode files (default) lists paths, count gives the matches of each file and content gives the lines, cut to 200 characters. " +
+			"Files ignored by git are skipped when git is available. output_mode files (default) lists paths, count gives the matches of each file and content gives the lines. A line longer than line_length (200 characters by default) is cut around its match, and … marks a cut start. " +
 			"Name and text searches ignore case when case_sensitive is false.\n\n" +
 			"Results come in path order, or newest first with sort modified. Binary files and files over the server file limit are skipped and counted in skipped. " +
 			"Symlinked directories are not followed. When max_results cuts the list, truncated is true and next_cursor goes into the next call.",
@@ -74,13 +76,18 @@ func (f *server) addSearchTool() {
 		contract.At("query", contract.Length(1, 1000)),
 		contract.At("output_mode", contract.Enum("files", "count", "content")),
 		contract.At("context", contract.Range(0, maxContext)),
+		contract.At("line_length", contract.Range(minLineLength, maxLineLength)),
 		contract.At("sort", contract.Enum("path", "modified")),
 		contract.At("max_results", contract.Range(1, float64(f.opts.MaxResults))),
 		contract.At("extensions", contract.Items(1, 50)),
 	), f.search)
 }
 
-const maxContext = 10
+const (
+	maxContext    = 10
+	minLineLength = 20
+	maxLineLength = 4096
+)
 
 // matcher tests the text of one line, or of a whole file in multiline mode. A literal that every
 // match must contain, lit, lets a search skip a file with bytes.Index before any regex runs.
@@ -258,6 +265,8 @@ func (s *searcher) compile() *contract.Error {
 		return contract.Errorf(contract.InvalidArgument, "context needs output_mode content")
 	case in.Context > 0 && in.Multiline:
 		return contract.Errorf(contract.InvalidArgument, "context cannot be used with multiline")
+	case in.LineLength > 0 && (s.mode != "content" || in.Multiline):
+		return contract.Errorf(contract.InvalidArgument, "line_length needs output_mode content, without multiline")
 	}
 	m, e := newMatcher(in.Mode, in.Query, !s.caseSensitive(), in.Multiline)
 	s.m = m
@@ -646,6 +655,42 @@ func (m *matcher) eachLine(b []byte, fn func(no, ls, le int) bool) {
 	}
 }
 
+// first returns where the first match of a line starts, or -1.
+func (m *matcher) first(b []byte) int {
+	if m.re == nil {
+		return bytes.Index(b, m.lit)
+	}
+	if loc := m.re.FindIndex(b); loc != nil {
+		return loc[0]
+	}
+	return -1
+}
+
+// cutLine shortens a line to the line length of the search. A line that is too long is cut
+// around its first match, a quarter of the room before it, so the match and what follows are in
+// the result; a line cut from its start would often leave the match out. An ellipsis marks a
+// start that was cut.
+func (s *searcher) cutLine(line []byte) string {
+	n := maxMatchText
+	if s.in.LineLength > 0 {
+		n = s.in.LineLength
+	}
+	line = bytes.TrimRight(line, "\r")
+	text := string(line)
+	if utf8.RuneCountInString(text) <= n {
+		return text
+	}
+	runes := []rune(text)
+	start := 0
+	if at := s.m.first(line); at > 0 {
+		start = max(0, min(utf8.RuneCount(line[:at])-n/4, len(runes)-n))
+	}
+	if start == 0 {
+		return string(runes[:n])
+	}
+	return "…" + string(runes[start+1:start+n])
+}
+
 func (s *searcher) scanLines(b []byte) fileResult {
 	var r fileResult
 	switch s.mode {
@@ -659,7 +704,7 @@ func (s *searcher) scanLines(b []byte) fileResult {
 		}
 		s.m.eachLine(b, func(no, ls, le int) bool {
 			r.count++
-			r.items = append(r.items, matchOut{Line: no, Text: cutRunes(string(bytes.TrimRight(b[ls:le], "\r")), maxMatchText)})
+			r.items = append(r.items, matchOut{Line: no, Text: s.cutLine(b[ls:le])})
 			return len(r.items) < s.itemCap
 		})
 	}
@@ -709,7 +754,7 @@ func (s *searcher) scanContext(b []byte) fileResult {
 		end, endNo := lineForward(b, cur.lastEnd, cur.last, to-cur.last)
 		lines := bytes.Split(b[cur.fromOff:end], newline)
 		for i, l := range lines {
-			lines[i] = []byte(cutRunes(string(bytes.TrimRight(l, "\r")), maxMatchText))
+			lines[i] = []byte(s.cutLine(l))
 		}
 		r.items = append(r.items, matchOut{Line: cur.from, EndLine: endNo, Matches: cur.matches, Text: string(bytes.Join(lines, newline))})
 		prevTo = endNo

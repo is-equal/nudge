@@ -1,7 +1,9 @@
 package fsops_test
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/is-equal/nudge/internal/contract"
 )
@@ -75,6 +77,29 @@ func TestSearchByTextAndRegexReturnPathLineAndShortenedText(t *testing.T) {
 	}
 	if long != 1 {
 		t.Fatalf("long.txt must match once: %+v", d.Matches)
+	}
+}
+
+func TestSearchCutsALongLineAroundItsMatchAndLineLengthReturnsMore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	line := repeat("a", 1000) + " the rule says: never push " + repeat("b", 1000)
+	e.put("rules.md", "short\n"+line+"\n")
+	d, _ := search(e, map[string]any{"mode": "text", "query": "the rule", "output_mode": "content"})
+	if len(d.Matches) != 1 || !strings.HasPrefix(d.Matches[0].Text, "…") || !strings.Contains(d.Matches[0].Text, "the rule says: never push") ||
+		utf8.RuneCountInString(d.Matches[0].Text) != 200 {
+		t.Fatalf("a cut line must hold its match and what follows, in 200 characters: %+v", d.Matches)
+	}
+	d, _ = search(e, map[string]any{"mode": "text", "query": "the rule", "output_mode": "content", "line_length": 4096})
+	if len(d.Matches) != 1 || d.Matches[0].Text != line {
+		t.Fatalf("line_length 4096 must return the whole line: %+v", d.Matches)
+	}
+	d, _ = search(e, map[string]any{"mode": "text", "query": "the rule", "output_mode": "content", "context": 1, "line_length": 50})
+	if len(d.Matches) != 1 || !strings.HasPrefix(d.Matches[0].Text, "short\n…") || !strings.Contains(d.Matches[0].Text, "the rule says: never push") {
+		t.Fatalf("a block cuts each line around its match too: %+v", d.Matches)
+	}
+	if _, ok := search(e, map[string]any{"mode": "text", "query": "the rule", "line_length": 500}); ok {
+		t.Fatal("line_length without output_mode content must fail")
 	}
 }
 

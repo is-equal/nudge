@@ -37,11 +37,12 @@ An agent can read and search text with these tools alone.
 
 | Param | Meaning |
 |---|---|
-| `output_mode` | `files` (default) returns `files`, the paths. `count` returns `counts` (`path`, `count`) and a `total` for the files listed; the count is of matching lines, or of matches with `multiline`. `content` returns `matches`: `path`, `line` and `text` cut to 200 characters. A `name` search always returns `files`. |
+| `output_mode` | `files` (default) returns `files`, the paths. `count` returns `counts` (`path`, `count`) and a `total` for the files listed; the count is of matching lines, or of matches with `multiline`. `content` returns `matches`: `path`, `line` and `text`, cut to `line_length`. A `name` search always returns `files`. |
 | `context` | 0 to 10 lines around each match, in `content` mode only. Overlapping and touching ranges merge, up to 60 lines in a block, so every page makes progress; a block longer than the response budget is cut with a warning. Each result is then a block: `line` and `end_line` bound it, `text` holds its lines and `matches` lists the line numbers that matched. `max_results` and the cursor count blocks. Not with `multiline`. |
 | `multiline` | The regex runs over the whole file, so `\n` and `(?s)` work (add `(?m)` for `^` and `$` per line). A `text` query then may hold newlines. Each match has `line`, `end_line` and its `text` cut to 500 characters. CRLF line ends count as `\n`, and the `\r` is dropped from the text. |
 | `glob` | Filter on the path from the root, with `/` separators: `**` for any number of folders, `{a,b}` for either, other segments as in `path.Match`. A glob without `/` matches the file name at any depth; a leading `/` or `./` anchors it at the root. Each `{a,b}` alternative follows this rule on its own, so `{docs/a.md,AGENTS.md}` also finds an `AGENTS.md` in a subfolder, and `{docs/a.md,./AGENTS.md}` does not. It works with `extensions`; both must match. |
 | `sort` | `path` (default) or `modified`, newest first. Each result in `counts` and `matches` then has `modified` (RFC 3339). `files` stays a list of strings; a parallel `modified` list has the time of each, in the same order. The default output has no time. |
+| `line_length` | The most characters of a line that `content` returns, 20 to 4096, 200 by default. A longer line is cut around its first match, a quarter of the room before it, and `…` marks a start that was cut. Raise it for a file with long lines, such as a doc with one paragraph per line. |
 | `include_ignored` | Also search what `.gitignore` ignores. |
 
 `filesystem_list_directory` takes `glob`, `sort` (entries then carry `modified`) and
