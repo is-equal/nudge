@@ -114,7 +114,36 @@ func (f *server) open(roots *contract.Roots) error {
 		}
 	}
 	f.backups = newBackupStore(f.s.Cfg.StateDir, projectKey(roots.Dirs()))
+	f.pruneAtStart()
 	return nil
+}
+
+// pruneAtStart applies the retention rules to the backups of the project when the server starts,
+// so a backup does not wait for the next one to be removed. It holds the lock of the state
+// directory, as a save does, and gives up when another server has it. A project without
+// backups, a read-only server and a server without a state directory do nothing, so a start
+// never creates the state directory.
+func (f *server) pruneAtStart() {
+	if f.s.Cfg.StateDir == "" || f.s.Cfg.Profile == "read" {
+		return
+	}
+	dir, err := f.backups.projectDir(false)
+	if err != nil {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(dir, "backups")); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	unlock, err := lockProject(ctx, dir)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	if root, err := f.backups.open(false); err == nil {
+		f.prune(root, "")
+	}
 }
 
 // limited builds a LIMIT_EXCEEDED error that names the limit with its value and the flag that

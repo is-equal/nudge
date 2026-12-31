@@ -174,8 +174,8 @@ nothing. A retry of a call that was applied answers `already_applied` with its `
   go first until the total is under the cap.
 
 The backup of the call in progress is never removed, even when it alone is over the size cap. The
-rules run when a backup is saved. The records that make a repeated edit or patch `unchanged` follow
-the same age rule.
+rules run when a backup is saved, and when a server starts. The records that make a repeated edit
+or patch `unchanged` follow the same age rule.
 
 A call whose `all_or_nothing` rollback succeeded left the project as it was, so it removes its own
 backup at once and returns no `backup_id`. Every other call keeps its backup, even when all its

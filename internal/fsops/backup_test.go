@@ -10,6 +10,7 @@ import (
 
 	"github.com/is-equal/nudge/internal/contract"
 	"github.com/is-equal/nudge/internal/fsops"
+	"github.com/is-equal/nudge/internal/mcptest"
 )
 
 func TestBackupAndRestoreRoundTripWithAnUndoBackup(t *testing.T) {
@@ -317,5 +318,39 @@ func TestAFailedRollbackKeepsTheBackup(t *testing.T) {
 	}
 	if !strings.Contains(r.Summary, "rollback failed") {
 		t.Fatalf("%q", r.Summary)
+	}
+}
+
+func TestAServerThatStartsRemovesTheBackupsBeyondTheRules(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.put("a.txt", "0\n")
+	for _, text := range []string{"1\n", "2\n", "3\n"} {
+		if r := e.c.Call("filesystem_apply_changes", map[string]any{"changes": []any{ch("op", "edit", "path", "a.txt", "edits", []any{map[string]any{"old_text": "\n", "new_text": text}})}}); !r.Success {
+			t.Fatalf("apply failed: %+v", r.Errors)
+		}
+	}
+	count := func() int {
+		found, err := filepath.Glob(filepath.Join(e.state, "*", "backups", "bk_*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(found)
+	}
+	if n := count(); n != 3 {
+		t.Fatalf("want 3 backups before the start, got %d", n)
+	}
+	cfg := mcptest.Config("filesystem-mcp", e.root)
+	cfg.StateDir = e.state
+	s, err := contract.NewServer(cfg, "test", mcptest.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fsops.RegisterForTest(s, fsops.Options{BackupKeep: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mcptest.Connect(t, s)
+	if n := count(); n != 1 {
+		t.Fatalf("a start with --backup-keep 1 must leave 1 backup, got %d", n)
 	}
 }
