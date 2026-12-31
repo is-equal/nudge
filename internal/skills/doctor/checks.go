@@ -692,6 +692,7 @@ func run(root, kit string) *report {
 	}
 	c.checkSkills()
 	c.checkHandoff()
+	c.checkOldCopies()
 	c.checkSizeAndTerms()
 	return &c.report
 }
