@@ -136,7 +136,9 @@ CLI then shows a note with the same command and never a warning.
 
 The kit has two MCP servers in Go, in `cmd/` and `internal/`: filesystem-mcp, file tools with
 previews, backups and checked writes, and git-mcp, git tools with previews, stable error codes and
-the person's own signing and hooks (`docs/mcp/`). Each one is a plugin of the marketplace,
+the person's own signing and hooks (`docs/mcp/`). Both read less and call less: a read returns one
+section of a Markdown file, a deletion takes a list, and `git_restore_files` discards the changes
+of some files with a backup that undoes it. Each one is a plugin of the marketplace,
 `nudge-filesystem` and `nudge-git` in `plugins/`, so a project takes one, both or none. The setup
 skill offers three levels: skills only, the servers available, or the servers required, where it
 also blocks the agent's own tools that each server replaces.
