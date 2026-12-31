@@ -74,6 +74,44 @@ func TestLogFiltersByPathAndAuthorAndPages(t *testing.T) {
 	if !field[bool](t, r, "truncated") {
 		t.Fatalf("want truncated")
 	}
+	short := ok(t, c, "git_get_log", args{"limit": 1, "detail": "short"})
+	if data := string(short.Data); !strings.Contains(data, `"subject":"fix: add c"`) || !strings.Contains(data, `"short"`) ||
+		strings.Contains(data, `"author"`) || strings.Contains(data, `"sha"`) {
+		t.Fatalf("detail short gives only the short sha and the subject: %s", data)
+	}
+}
+
+func TestBranchesCountAheadAndBehindOnlyAgainstSomething(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "switch", "-q", "-c", "feature")
+	commitFile(t, dir, "f.txt", "f\n", "feat: f")
+	git(t, dir, "switch", "-q", "main")
+	commitFile(t, dir, "m.txt", "m\n", "feat: m")
+	c := connect(t, dir)
+	type branch struct {
+		Name          string
+		Ahead, Behind *int
+		ComparedWith  string `json:"compared_with"`
+	}
+	feature := func(a args) branch {
+		var d struct{ Branches []branch }
+		ok(t, c, "git_list_branches", a).DataInto(t, &d)
+		for _, b := range d.Branches {
+			if b.Name == "feature" {
+				return b
+			}
+		}
+		t.Fatalf("no branch feature: %+v", d)
+		return branch{}
+	}
+	if b := feature(args{}); b.Ahead != nil || b.Behind != nil || b.ComparedWith != "" {
+		t.Fatalf("a branch without an upstream has nothing to count against: %+v", b)
+	}
+	if b := feature(args{"base": "main"}); b.Ahead == nil || *b.Ahead != 1 || *b.Behind != 1 || b.ComparedWith != "main" {
+		t.Fatalf("against main the branch is 1 ahead and 1 behind: %+v", b)
+	}
+	wantCode(t, c.Call("git_list_branches", args{"base": "nope"}), contract.ResourceNotFound)
 }
 
 func TestShowCommitsReadsFilesPatchAndFailsOnlyTheBadRevision(t *testing.T) {

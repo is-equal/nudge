@@ -15,18 +15,23 @@ type listBranchesIn struct {
 	Scope   string `json:"scope,omitempty" jsonschema:"local (default), remote or all"`
 	Pattern string `json:"pattern,omitempty" jsonschema:"only names that match, such as feature/*"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"most branches; default 100"`
+	Base    string `json:"base,omitempty" jsonschema:"count ahead and behind against this branch or revision, such as main, and not against each upstream"`
 }
 
+// branchInfo has ahead and behind against ComparedWith: the upstream of the branch, or the base
+// of the call. They are null when there is nothing to compare with, because 0 and 0 would say
+// that the branch is up to date.
 type branchInfo struct {
-	Name     string `json:"name"`
-	SHA      string `json:"sha"`
-	Upstream string `json:"upstream,omitempty"`
-	Ahead    int    `json:"ahead"`
-	Behind   int    `json:"behind"`
-	Gone     bool   `json:"upstream_gone,omitempty"`
-	Current  bool   `json:"current"`
-	Date     string `json:"date"`
-	Subject  string `json:"subject"`
+	Name         string `json:"name"`
+	SHA          string `json:"sha"`
+	Upstream     string `json:"upstream,omitempty"`
+	Ahead        *int   `json:"ahead"`
+	Behind       *int   `json:"behind"`
+	ComparedWith string `json:"compared_with,omitempty"`
+	Gone         bool   `json:"upstream_gone,omitempty"`
+	Current      bool   `json:"current"`
+	Date         string `json:"date"`
+	Subject      string `json:"subject"`
 }
 
 const branchFormat = "--format=%(refname:lstrip=2)%00%(objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(HEAD)%00%(committerdate:iso-strict)%00%(contents:subject)"
@@ -39,16 +44,20 @@ func parseBranches(raw string) []branchInfo {
 			continue
 		}
 		b := branchInfo{Name: f[0], SHA: f[1], Upstream: f[2], Current: f[4] == "*", Date: f[5], Subject: f[6]}
+		ahead, behind := 0, 0
 		for _, part := range strings.Split(f[3], ",") {
 			part = strings.TrimSpace(part)
 			switch {
 			case part == "gone":
 				b.Gone = true
 			case strings.HasPrefix(part, "ahead "):
-				b.Ahead = atoi(strings.TrimPrefix(part, "ahead "))
+				ahead = atoi(strings.TrimPrefix(part, "ahead "))
 			case strings.HasPrefix(part, "behind "):
-				b.Behind = atoi(strings.TrimPrefix(part, "behind "))
+				behind = atoi(strings.TrimPrefix(part, "behind "))
 			}
+		}
+		if b.Upstream != "" && !b.Gone {
+			b.Ahead, b.Behind, b.ComparedWith = &ahead, &behind, b.Upstream
 		}
 		list = append(list, b)
 	}
@@ -93,6 +102,21 @@ func (s *service) listBranches(ctx context.Context, _ *contract.Call, r *repo, i
 		}
 	}
 	branches, truncated := limitList(branches, limit)
+	if in.Base != "" {
+		base, err := r.commitOf(ctx, in.Base)
+		if err != nil {
+			return contract.Fail("Invalid base", err)
+		}
+		for i := range branches {
+			b := &branches[i]
+			b.Ahead, b.Behind, b.ComparedWith = nil, nil, ""
+			counts, err := r.try(ctx, spec{args: []string{"rev-list", "--left-right", "--count", base + "..." + b.SHA}, readOnly: true})
+			if f := strings.Fields(counts.stdout); err == nil && !counts.failed() && len(f) == 2 {
+				behind, ahead := atoi(f[0]), atoi(f[1])
+				b.Ahead, b.Behind, b.ComparedWith = &ahead, &behind, in.Base
+			}
+		}
+	}
 	return contract.OK(fmt.Sprintf("%d branch(es)", len(branches)), map[string]any{"branches": orEmpty(branches), "truncated": truncated})
 }
 
@@ -332,7 +356,8 @@ func (s *service) listWorktrees(ctx context.Context, _ *contract.Call, r *repo, 
 
 func (s *service) registerBranchTools() {
 	addTool(s, contract.Tool{Name: "git_list_branches", Title: "List branches", Idempotent: true,
-		Description: "Lists local, remote or all branches, newest commit first, with sha, upstream, ahead and behind counts, whether it is the current branch, date and subject. " +
+		Description: "Lists local, remote or all branches, newest commit first, with sha, upstream, whether it is the current branch, date and subject. " +
+			"ahead and behind count against the upstream of each branch, and are null for a branch without one; pass base, such as main, to count every branch against it. " +
 			"Filter with a pattern such as feature/*. Returns at most limit branches (default 100, max 1000) and says truncated."},
 		s.listBranches, contract.At("scope", contract.Enum("local", "remote", "all")), contract.At("limit", contract.Range(1, 1000)))
 	addTool(s, contract.Tool{Name: "git_compare_branches", Title: "Compare branches", Idempotent: true,

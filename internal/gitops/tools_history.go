@@ -19,6 +19,13 @@ type logIn struct {
 	Merges   string   `json:"merges,omitempty" jsonschema:"include (default), exclude or only merge commits"`
 	Limit    int      `json:"limit,omitempty" jsonschema:"most commits to return; default 20"`
 	Skip     int      `json:"skip,omitempty" jsonschema:"commits to skip, for paging"`
+	Detail   string   `json:"detail,omitempty" jsonschema:"full (default), or short: only the short sha and the subject of each commit"`
+}
+
+// shortCommitSummary is a commit of a log with detail short, for a caller that only compares titles.
+type shortCommitSummary struct {
+	Short   string `json:"short"`
+	Subject string `json:"subject"`
 }
 
 type commitSummary struct {
@@ -94,7 +101,15 @@ func (s *service) getLog(ctx context.Context, _ *contract.Call, r *repo, in logI
 		return contract.Fail("Could not read the log", err)
 	}
 	commits, truncated := limitList(parseCommits(out.stdout), limit)
-	return contract.OK(fmt.Sprintf("%d commit(s)", len(commits)), map[string]any{"commits": orEmpty(commits), "truncated": truncated})
+	var list any = orEmpty(commits)
+	if in.Detail == "short" {
+		short := make([]shortCommitSummary, len(commits))
+		for i, c := range commits {
+			short[i] = shortCommitSummary{Short: c.Short, Subject: c.Subject}
+		}
+		list = short
+	}
+	return contract.OK(fmt.Sprintf("%d commit(s)", len(commits)), map[string]any{"commits": list, "truncated": truncated})
 }
 
 type reflogIn struct {
@@ -180,8 +195,9 @@ func (s *service) getBlame(ctx context.Context, _ *contract.Call, r *repo, in bl
 func (s *service) registerHistoryTools() {
 	addTool(s, contract.Tool{Name: "git_get_log", Title: "Get commit log", Idempotent: true,
 		Description: "Lists commits, newest first, from a revision. Filter by paths, author, dates, message text or merge commits. " +
-			"Returns sha, short sha, author, ISO date, subject and parents. Returns at most limit commits (default 20, max 200) and says truncated; use skip to page."},
-		s.getLog, contract.At("limit", contract.Range(1, 200)), contract.At("skip", contract.Range(0, 100000)),
+			"Returns sha, short sha, author, ISO date, subject and parents, or with detail short only the short sha and the subject. " +
+			"Returns at most limit commits (default 20, max 200) and says truncated; use skip to page."},
+		s.getLog, contract.At("limit", contract.Range(1, 200)), contract.At("skip", contract.Range(0, 100000)), contract.At("detail", contract.Enum("full", "short")),
 		contract.At("paths", contract.Items(1, 100)), contract.At("merges", contract.Enum("include", "exclude", "only")))
 	addTool(s, contract.Tool{Name: "git_get_reflog", Title: "Get reflog", Idempotent: true,
 		Description: "Lists where HEAD or a branch pointed before, newest first, as selector (HEAD@{n}), sha, action and date. " +
