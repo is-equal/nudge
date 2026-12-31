@@ -81,7 +81,7 @@ func TestTheDoctorComparesTheLinesOfAnMcpServerOnlyWhenTheProjectHasThem(t *test
 	gitBlock := func(t *testing.T) string { return toolBlock(t, "tools-git") }
 	runDoctorCases(t, []doctorCase{
 		{name: "the kit block of a server is compared with the kit", setup: withTools(gitBlock),
-			want: []finding{{"ok", []string{"kit block tools-git v1"}}}, noErrors: true, noWarns: true},
+			want: []finding{{"ok", []string{"kit block tools-git v2"}}}, noErrors: true, noWarns: true},
 		{name: "a drifted block of a server is an error",
 			setup: withTools(func(t *testing.T) string {
 				return strings.Replace(gitBlock(t), "commits included", "commits excluded", 1)
