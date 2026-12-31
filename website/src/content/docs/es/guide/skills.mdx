@@ -54,7 +54,7 @@ nudge sync --apply --kit KIT
 
 ## doctor
 
-Doctor compara los archivos de los agentes con el kit y con lo que cada agente necesita. Encuentra una regla que falta, un bloque cambiado, un enlace roto y un archivo secreto sin la regla que lo bloquea.
+Doctor compara los archivos de los agentes con el kit y con lo que cada agente necesita. Encuentra una regla que falta, un bloque cambiado, un enlace roto y un archivo secreto sin la regla que lo bloquea. También avisa de una copia antigua del archivo de instrucciones en una carpeta que git ignora, como la salida de un build, porque un agente que trabaja allí lee las reglas antiguas.
 
 ```terminal
 $ nudge doctor ai
@@ -93,6 +93,13 @@ Tres comandos revisan un documento. No escriben nada:
 $ nudge explain check-links
 docs/README.md:3: prices.md: missing file
 docs/README.md:3: pay.md#cards: missing anchor
+```
+
+En un proyecto que ya tiene enlaces rotos, guárdalos una vez, y el comando falla después solo con un enlace nuevo:
+
+```bash
+nudge explain check-links > known-links.txt
+nudge explain check-links --baseline known-links.txt
 ```
 
 ## Los especialistas

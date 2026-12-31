@@ -39,6 +39,18 @@ Con ese nombre, `filesystem_restore_backup` devuelve los archivos:
 
 Una copia es temporal. Por defecto, dura 24 horas, con hasta 20 por proyecto y 100 MiB en total. Cubre lo que git todavía no tiene. No reemplaza a git.
 
+## Una sección completa, no líneas adivinadas
+
+Para leer una parte de un archivo Markdown, el agente da el título de la sección, o el número de un elemento de lista. El servidor encuentra dónde termina la parte:
+
+```json
+{ "path": "docs/language.md", "heading": "2.5 Tasks", "item": 2 }
+```
+
+La respuesta tiene el elemento completo, con su primera y su última línea. Un agente que adivina las líneas puede leer de menos, y concluir que el resto no existe.
+
+Una búsqueda hace lo mismo con una línea larga: devuelve la parte alrededor de la coincidencia, no el comienzo de la línea. Con `line_length`, devuelve más.
+
 ## Muchos cambios, todos o ninguno
 
 Una llamada puede escribir, editar, mover, copiar y borrar varios archivos. Si un cambio falla, el servidor deshace los anteriores. `filesystem_preview_changes` muestra el resultado antes y no cambia nada.
@@ -47,7 +59,7 @@ Una llamada puede escribir, editar, mover, copiar y borrar varios archivos. Si u
 
 | Herramienta | Lo que hace |
 |---|---|
-| `filesystem_read_files` | Lee archivos, completos o por líneas |
+| `filesystem_read_files` | Lee archivos: completos, por líneas, o una sección de un archivo Markdown |
 | `filesystem_list_directory` | Lista una carpeta |
 | `filesystem_get_metadata` | Dice si una ruta existe, con su tamaño y fecha |
 | `filesystem_search` | Encuentra archivos por nombre, o líneas por texto o regex |

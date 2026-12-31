@@ -54,7 +54,7 @@ nudge sync --apply --kit KIT
 
 ## doctor
 
-Doctor compares the agent files with the kit and with what your agent tools need. It finds a missing rule, a changed block, a broken link and a deny rule that is missing for a secret file.
+Doctor compares the agent files with the kit and with what your agent tools need. It finds a missing rule, a changed block, a broken link and a deny rule that is missing for a secret file. It also warns about an old copy of the instruction file in a folder that git ignores, such as a build output, because an agent that works there reads the old rules.
 
 ```terminal
 $ nudge doctor ai
@@ -93,6 +93,13 @@ Three commands check a doc. They write nothing:
 $ nudge explain check-links
 docs/README.md:3: prices.md: missing file
 docs/README.md:3: pay.md#cards: missing anchor
+```
+
+In a project that already has broken links, save them once, and the command then fails only on a new one:
+
+```bash
+nudge explain check-links > known-links.txt
+nudge explain check-links --baseline known-links.txt
 ```
 
 ## The specialists

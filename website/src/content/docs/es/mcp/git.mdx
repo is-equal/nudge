@@ -34,18 +34,41 @@ Estas llamadas fallan hasta que inicias el servidor con `--allow-destructive`:
 
 El servidor ejecuta el git de tu computadora, con tu configuración. Tu firma y tus hooks funcionan como en la terminal, y ninguna opción los apaga. Si la firma necesita tu aprobación, la llamada la espera.
 
+## Descarta un cambio, y recupéralo
+
+`git_restore_files` da a algunos archivos el contenido del último commit. Antes, copia lo que los archivos tenían a una copia de respaldo fuera del repositorio. La respuesta da el nombre de la copia:
+
+```json
+{
+  "summary": "Restored 1 of 2 file(s) from 9159fac",
+  "data": {
+    "backup": { "id": "bk_20261231T014000…", "kept_until": "2027-01-01T01:40:00Z" },
+    "results": [
+      { "path": "src/price.js", "ok": true, "status": "restored" },
+      { "path": "src/new.js", "ok": false, "status": "not_in_source" }
+    ]
+  }
+}
+```
+
+La misma herramienta, con ese nombre, devuelve los archivos como estaban. Por defecto, una copia se guarda 24 horas, hasta 20 por repositorio y 100 MiB en total. Está en la carpeta de caché de tu usuario, así que puedes borrarla. La herramienta nunca borra un archivo nuevo.
+
+## Una llamada para una limpieza
+
+Para borrar varias ramas, tags, stashes o worktrees, el agente envía una lista en una llamada. Cada elemento tiene su resultado, y uno que falla no detiene a los otros.
+
 ## Dos agentes, un archivo
 
 Con `patch`, `git_create_commit` hace commit solo de algunas partes de un archivo. Así, dos agentes pueden hacer commit cada uno de sus cambios en el mismo archivo.
 
 ## Las herramientas
 
-Son 44: 18 de lectura y 26 de escritura.
+Son 45: 18 de lectura y 27 de escritura.
 
 | Grupo | Ejemplos |
 |---|---|
 | Estado e historial | `git_get_status`, `git_get_log`, `git_get_diff`, `git_search_history` |
-| Ramas y commits | `git_create_branch`, `git_stage_files`, `git_create_commit` |
+| Ramas y commits | `git_create_branch`, `git_stage_files`, `git_restore_files`, `git_create_commit` |
 | Merge y rebase | `git_preview_merge`, `git_execute_merge`, `git_cherry_pick`, `git_revert` |
 | Conflictos | `git_get_conflicts`, `git_resolve_conflicts`, `git_abort_operation` |
 | Recuperación | `git_preview_recovery`, `git_execute_recovery` |

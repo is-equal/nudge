@@ -39,6 +39,18 @@ With that name, `filesystem_restore_backup` puts the files back:
 
 A backup is temporary. By default, it stays for 24 hours, up to 20 per project and 100 MiB in total. It covers what git does not have yet. It does not replace git.
 
+## A whole section, not a guess of lines
+
+To read a part of a Markdown file, the agent names the title of the section, or the number of a list item. The server finds where the part ends:
+
+```json
+{ "path": "docs/language.md", "heading": "2.5 Tasks", "item": 2 }
+```
+
+The answer has the whole item, with its first and last line. An agent that guesses the lines can read too little, and conclude that the rest does not exist.
+
+A search works the same way with a long line: it returns the part around the match, not the start of the line. With `line_length`, it returns more of it.
+
 ## Many changes, all or none
 
 One call can write, edit, move, copy and delete several files. If one change fails, the server puts the earlier ones back. `filesystem_preview_changes` shows the result first, and changes nothing.
@@ -47,7 +59,7 @@ One call can write, edit, move, copy and delete several files. If one change fai
 
 | Tool | What it does |
 |---|---|
-| `filesystem_read_files` | Reads files, whole or by lines |
+| `filesystem_read_files` | Reads files: whole, by lines, or one section of a Markdown file |
 | `filesystem_list_directory` | Lists a folder |
 | `filesystem_get_metadata` | Says if a path exists, with its size and time |
 | `filesystem_search` | Finds files by name, or lines by text or regex |

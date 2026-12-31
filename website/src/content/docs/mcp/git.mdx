@@ -34,18 +34,41 @@ These calls fail until you start the server with `--allow-destructive`:
 
 The server runs the git of your computer, with your settings. Your signature and your hooks work as in the terminal, and no option turns them off. If the signature needs your approval, the call waits for it.
 
+## Discard a change, and get it back
+
+`git_restore_files` gives some files the content of the last commit. Before that, it copies what the files had to a backup outside the repository. The answer gives the name of the backup:
+
+```json
+{
+  "summary": "Restored 1 of 2 file(s) from 9159fac",
+  "data": {
+    "backup": { "id": "bk_20261231T014000…", "kept_until": "2027-01-01T01:40:00Z" },
+    "results": [
+      { "path": "src/price.js", "ok": true, "status": "restored" },
+      { "path": "src/new.js", "ok": false, "status": "not_in_source" }
+    ]
+  }
+}
+```
+
+The same tool, with that name, puts the files back as they were. By default, a backup stays for 24 hours, up to 20 per repository and 100 MiB in total. It is in the cache folder of your user, so you can delete it. The tool never deletes a new file.
+
+## One call for a cleanup
+
+To delete several branches, tags, stashes or worktrees, the agent sends a list in one call. Each item has its own result, and one that fails does not stop the others.
+
 ## Two agents, one file
 
 With `patch`, `git_create_commit` commits only some parts of a file. So two agents can each commit their own changes of the same file.
 
 ## The tools
 
-There are 44: 18 read and 26 write.
+There are 45: 18 read and 27 write.
 
 | Group | Examples |
 |---|---|
 | State and history | `git_get_status`, `git_get_log`, `git_get_diff`, `git_search_history` |
-| Branches and commits | `git_create_branch`, `git_stage_files`, `git_create_commit` |
+| Branches and commits | `git_create_branch`, `git_stage_files`, `git_restore_files`, `git_create_commit` |
 | Merge and rebase | `git_preview_merge`, `git_execute_merge`, `git_cherry_pick`, `git_revert` |
 | Conflicts | `git_get_conflicts`, `git_resolve_conflicts`, `git_abort_operation` |
 | Recovery | `git_preview_recovery`, `git_execute_recovery` |
