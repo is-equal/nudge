@@ -1,6 +1,6 @@
 # PROJECT_NAME: instructions for coding agents
 
-<!-- nudge:begin when-to-ask v2 -->
+<!-- nudge:begin when-to-ask v3 -->
 ## When to decide and when to ask
 
 Decide, record and report (do not stop to ask):
@@ -11,8 +11,8 @@ Decide, record and report (do not stop to ask):
 
 Ask the owner first:
 - When a request breaks a written rule: go on as asked, change the request, or change the rule.
-- When two rules conflict and the Conventions section gives no order: show both and suggest a
-  fix. If it gives one, follow it and report the conflict.
+- When two rules conflict and the instruction file gives no order: show both and suggest a fix.
+  If it gives one, follow it and report the conflict.
 - Cost, secrets, and an action that is hard to undo: a push, a deploy, a deletion of data, and
   the actions that the Conventions section names.
 
