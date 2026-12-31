@@ -78,7 +78,7 @@ func sumChanges(changes []fileChange) totals {
 
 type diffIn struct {
 	target
-	Scope        string   `json:"scope" jsonschema:"unstaged, staged, all_uncommitted (staged and unstaged against HEAD) or commits (from to)"`
+	Scope        string   `json:"scope" jsonschema:"unstaged, staged, all_uncommitted (staged and unstaged against HEAD; a new file that is not staged is only named, in untracked) or commits (from to)"`
 	From         string   `json:"from,omitempty" jsonschema:"start revision; required for scope commits"`
 	To           string   `json:"to,omitempty" jsonschema:"end revision; required for scope commits"`
 	Paths        []string `json:"paths,omitempty" jsonschema:"only these paths, relative to the repository top level"`
@@ -143,7 +143,29 @@ func (s *service) getDiff(ctx context.Context, _ *contract.Call, r *repo, in dif
 	if in.Detail == "patch" && len(secret) > 0 {
 		res.Warnings = append(res.Warnings, secretsLeftOut(protectedCount(changes)))
 	}
+	if in.Scope == "unstaged" || in.Scope == "all_uncommitted" {
+		if names, total := r.untracked(ctx, paths); total > 0 {
+			data["untracked"], data["untracked_count"] = names, total
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%d untracked file(s) are new and not in this diff, because git does not track them yet; "+
+				"they are listed in untracked: read them as files, or stage them and use scope staged", total))
+		}
+	}
 	return res
+}
+
+// maxUntrackedNames bounds the untracked files that a diff names.
+const maxUntrackedNames = 50
+
+// untracked returns the new files that git does not track and does not ignore, under paths: the
+// first names and the total. A diff of the working tree leaves them out, so a reader of the diff
+// alone misses a file that the change created.
+func (r *repo) untracked(ctx context.Context, paths []string) (names []string, total int) {
+	out, err := r.try(ctx, spec{args: []string{"ls-files", "--others", "--exclude-standard", "-z"}, paths: paths, readOnly: true})
+	if err != nil || out.failed() {
+		return nil, 0
+	}
+	all := splitNul(out.stdout)
+	return all[:min(len(all), maxUntrackedNames)], len(all)
 }
 
 func protectedCount(changes []fileChange) int {

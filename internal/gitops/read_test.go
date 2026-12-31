@@ -81,6 +81,27 @@ func TestLogFiltersByPathAndAuthorAndPages(t *testing.T) {
 	}
 }
 
+func TestADiffOfTheWorkingTreeNamesTheNewFilesThatItLeavesOut(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	write(t, dir, "a.txt", "one\ntwo\nchanged\n")
+	write(t, dir, "docs/new.md", "# New\n")
+	c := connect(t, dir)
+	var d struct {
+		Untracked      []string
+		UntrackedCount int `json:"untracked_count"`
+	}
+	r := ok(t, c, "git_get_diff", args{"scope": "all_uncommitted", "detail": "patch"})
+	r.DataInto(t, &d)
+	if len(d.Untracked) != 1 || d.Untracked[0] != "docs/new.md" || d.UntrackedCount != 1 || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "1 untracked") {
+		t.Fatalf("the diff must name the new file: %s %v", r.Data, r.Warnings)
+	}
+	git(t, dir, "add", "--", "docs/new.md")
+	if r := ok(t, c, "git_get_diff", args{"scope": "all_uncommitted"}); len(r.Warnings) != 0 || strings.Contains(string(r.Data), "untracked") {
+		t.Fatalf("a staged new file is in the diff, so nothing is left out: %s %v", r.Data, r.Warnings)
+	}
+}
+
 func TestBranchesCountAheadAndBehindOnlyAgainstSomething(t *testing.T) {
 	t.Parallel()
 	dir := seededRepo(t)
