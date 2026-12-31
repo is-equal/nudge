@@ -1,17 +1,20 @@
 # PROJECT_NAME: instructions for coding agents
 
-<!-- nudge:begin when-to-ask v1 -->
+<!-- nudge:begin when-to-ask v2 -->
 ## When to decide and when to ask
 
 Decide, record and report (do not stop to ask):
-- Small open points with no written rule: names, error codes, small gaps. Choose by security
-  and common practice, record the decision where the project keeps its decisions, and list it
-  in your report.
+- Small open points with no written rule: names, error codes, small gaps. A point is small if
+  it changes nothing that a doc or a test promises, and one commit undoes it. Search the rules
+  first. Choose by security and common practice, record the decision as a rule, with its
+  reason, in the file that owns the subject, and list it in your report.
 
 Ask the owner first:
 - When a request breaks a written rule: go on as asked, change the request, or change the rule.
-- When two rules conflict: show both and suggest a fix.
-- Cost, secrets, anything hard to undo, and the actions that the Conventions section names.
+- When two rules conflict and the Conventions section gives no order: show both and suggest a
+  fix. If it gives one, follow it and report the conflict.
+- Cost, secrets, and an action that is hard to undo: a push, a deploy, a deletion of data, and
+  the actions that the Conventions section names.
 
 A subagent that would need to ask reports the question instead.
 Record each answer of the owner in the one file that owns the rule.
@@ -45,7 +48,8 @@ only commands found in the project files or given by the owner. -->
 ## Conventions
 
 <!-- The language of docs, code and commits; the commit style; the actions that need the
-owner's approval, for example a push, a deploy or a new dependency. -->
+owner's approval, for example a push, a deploy or a new dependency; the order of the rules when
+two conflict, if the project has one. -->
 
 <!-- nudge:begin handoff v1 -->
 ## Handoff

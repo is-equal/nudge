@@ -33,7 +33,8 @@ Start each rule file with frontmatter: `paths:` for the files that it covers, `t
 because some tools drop a rule without them.
 
 Keep each rule in one file; other files link to it. Before you add a rule, search the existing
-ones. If one covers it, improve that one. If two rules disagree, ask the owner which one holds.
+ones. If one covers it, improve that one. If two rules disagree and the
+instruction file gives no order, ask the owner which one holds.
 
 ## A new specialized rule
 
