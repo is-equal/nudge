@@ -43,6 +43,10 @@ func TestACommitIsSignedWithTheSshKeyOfTheRepositoryConfiguration(t *testing.T) 
 	if !field[bool](t, r, "signed") || !strings.Contains(git(t, dir, "cat-file", "-p", "HEAD"), "gpgsig") {
 		t.Fatalf("the commit must carry a signature: %s", r.Data)
 	}
+	// git has no allowed signers file here, so it cannot check the signature that it made.
+	if status := field[string](t, r, "signature_status"); status != "cannot_check" {
+		t.Fatalf("a signature that git cannot check is cannot_check, not %q", status)
+	}
 	var cfg struct {
 		Format     string `json:"gpg_format"`
 		KeyKind    string `json:"signing_key_type"`

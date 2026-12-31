@@ -193,7 +193,10 @@ type showItem struct {
 	*contract.ItemError
 }
 
-var signatureWords = map[string]string{"G": "good", "B": "bad", "U": "untrusted", "X": "expired", "Y": "expired", "R": "revoked", "E": "cannot_check", "N": "none"}
+// signatureWords names git's answers for a commit that has a signature. git answers N for a
+// signature that it cannot check, such as an SSH signature without an allowed signers file, so N
+// is cannot_check here; "none" is only for a commit without a signature.
+var signatureWords = map[string]string{"G": "good", "B": "bad", "U": "untrusted", "X": "expired", "Y": "expired", "R": "revoked", "E": "cannot_check", "N": "cannot_check"}
 
 func (r *repo) commitDetail(ctx context.Context, sha string) (*commitDetail, *contract.Error) {
 	out, err := r.read(ctx, "log", "-1", "--format=%H%x00%an <%ae>%x00%aI%x00%cn <%ce>%x00%cI%x00%P%x00%B", "--end-of-options", sha)
