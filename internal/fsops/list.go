@@ -18,7 +18,7 @@ type listIn struct {
 	Path           string   `json:"path,omitempty" jsonschema:"directory to list; default is the root"`
 	Depth          int      `json:"depth,omitempty" jsonschema:"levels to list below the directory; default 1"`
 	Pattern        string   `json:"pattern,omitempty" jsonschema:"glob on the entry name, for example *.go"`
-	Glob           string   `json:"glob,omitempty" jsonschema:"only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the name"`
+	Glob           string   `json:"glob,omitempty" jsonschema:"only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the name at any depth, and so does each {a,b} alternative without /: write ./AGENTS.md for a file of the root"`
 	Types          []string `json:"types,omitempty" jsonschema:"entry types to return: file, dir, symlink"`
 	ExcludeDirs    []string `json:"exclude_dirs,omitempty" jsonschema:"directory names to skip; default node_modules. .git is always skipped"`
 	Sort           string   `json:"sort,omitempty" jsonschema:"path (default), or modified: newest first, with the time"`

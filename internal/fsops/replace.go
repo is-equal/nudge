@@ -29,7 +29,7 @@ type replaceIn struct {
 	Regex          bool     `json:"regex,omitempty" jsonschema:"old_text is a regular expression; ^ and $ match at each line, and (?s) lets . match a line end"`
 	WholeWord      bool     `json:"whole_word,omitempty" jsonschema:"only where no letter, digit or _ touches the text; not with regex, where \\b does it"`
 	Paths          []string `json:"paths,omitempty" jsonschema:"files and directories to change; default is the root"`
-	Glob           string   `json:"glob,omitempty" jsonschema:"in the directories, only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the file name"`
+	Glob           string   `json:"glob,omitempty" jsonschema:"in the directories, only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the file name at any depth, and so does each {a,b} alternative without /: write ./AGENTS.md for a file of the root"`
 	Extensions     []string `json:"extensions,omitempty" jsonschema:"in the directories, only files with these extensions, without the dot"`
 	ExcludeDirs    []string `json:"exclude_dirs,omitempty" jsonschema:"directory names to skip; default node_modules. .git is always skipped"`
 	IncludeIgnored bool     `json:"include_ignored,omitempty" jsonschema:"also change what .gitignore ignores; default false"`

@@ -24,7 +24,7 @@ type searchIn struct {
 	Query          string   `json:"query" jsonschema:"name: glob or part of the name; text: the string; regex: a Go (RE2) expression"`
 	Path           string   `json:"path,omitempty" jsonschema:"directory to search; default is the root"`
 	Extensions     []string `json:"extensions,omitempty" jsonschema:"only files with these extensions, without the dot, for example go"`
-	Glob           string   `json:"glob,omitempty" jsonschema:"only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the file name"`
+	Glob           string   `json:"glob,omitempty" jsonschema:"only paths from the root that match, for example src/**/*.{ts,tsx}; a glob without / matches the file name at any depth, and so does each {a,b} alternative without /: write ./AGENTS.md for a file of the root"`
 	ExcludeDirs    []string `json:"exclude_dirs,omitempty" jsonschema:"directory names to skip; default node_modules. .git is always skipped"`
 	CaseSensitive  *bool    `json:"case_sensitive,omitempty" jsonschema:"default true"`
 	OutputMode     string   `json:"output_mode,omitempty" jsonschema:"files (default): paths; count: matches per file; content: lines"`
