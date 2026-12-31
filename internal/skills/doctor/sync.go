@@ -133,7 +133,7 @@ func syncProject(w io.Writer, root, kit string, apply bool) (int, error) {
 		for _, k := range copies {
 			switch {
 			case k.state == differs && !k.rule:
-				fmt.Fprintf(w, "differs: %s kit block %s\n%s", name, k.name, textdiff.Diff(name, []byte(k.have), "kit/templates/AGENTS.md", []byte(k.want)))
+				fmt.Fprintf(w, "differs: %s kit block %s\n%s", name, k.name, textdiff.Diff(name, []byte(k.have), "kit/"+k.from, []byte(k.want)))
 			case k.state == missing && !k.rule:
 				fmt.Fprintf(w, "missing: %s kit block %s; place it in the file by hand:\n%s", name, k.name, k.want)
 			case k.state == differs:

@@ -184,16 +184,39 @@ func (c *checker) checkBlocks(copies []kitCopy) {
 			c.ok("%s: kit block %s v%d", name, k.name, k.kit.version)
 		case k.mine.version != k.kit.version:
 			c.error("%s: kit block %s is v%d, the kit has v%d; run the update skill", name, k.name, k.mine.version, k.kit.version)
-			c.detail(string(textdiff.Diff(name, []byte(k.have), "kit/templates/AGENTS.md", []byte(k.want))))
+			c.detail(string(textdiff.Diff(name, []byte(k.have), "kit/"+k.from, []byte(k.want))))
 		default:
 			c.error("%s: kit block %s differs from the kit; run the update skill", name, k.name)
-			c.detail(string(textdiff.Diff(name, []byte(k.have), "kit/templates/AGENTS.md", []byte(k.want))))
+			c.detail(string(textdiff.Diff(name, []byte(k.have), "kit/"+k.from, []byte(k.want))))
 		}
 	}
 	for _, b := range c.doc.blocks {
 		if !inKit[b.id] {
 			inKit[b.id] = true
 			c.warn("%s: block %s is not in the kit template", name, b.id)
+		}
+	}
+}
+
+// checkToolLines warns about lines on an MCP server of the kit that are not in the server's kit
+// block: the doctor cannot compare them with the kit, so they stay as they are when the kit's
+// lines change. The block tools-git holds the lines of git-mcp, and so on.
+func (c *checker) checkToolLines(tools []block) {
+	have := map[string]bool{}
+	for _, b := range c.doc.blocks {
+		have[b.id] = true
+	}
+	for _, b := range tools {
+		server := strings.TrimPrefix(b.id, "tools-") + "-mcp"
+		if have[b.id] {
+			continue
+		}
+		for i, line := range c.doc.lines {
+			if strings.Contains(line, server) && !c.doc.inBlock(i+1) && !c.doc.page.Code[i+1] {
+				c.warn("%s:%d: lines about %s outside the kit block %s, so they do not follow the kit; "+
+					"run the update skill to replace them with the block of %s", c.layout.instructions, i+1, server, b.id, kitTools)
+				break
+			}
 		}
 	}
 }
@@ -674,6 +697,7 @@ func run(root, kit string) *report {
 		template := parseDoc(c.read(filepath.Join(kit, "templates", "AGENTS.md")))
 		copies, _ = compareKit(c.doc, template, root, l.rules, kit, func(p string) (string, error) { return c.read(p), nil })
 		c.checkBlocks(copies)
+		c.checkToolLines(toolBlocks(kit, func(p string) (string, error) { return c.read(p), nil }))
 		c.checkSections(template)
 	}
 	c.checkRuleTable()

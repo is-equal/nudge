@@ -178,12 +178,17 @@ doctor compares them byte for byte with `templates/AGENTS.md`, and the update sk
 To change a block, change the template and raise its version. The rest of the file belongs to
 the project.
 
+The instruction lines of each MCP server are a kit block too, `tools-filesystem` and `tools-git`
+in `templates/tools.md`. Only a project that requires the server has its block, so the doctor
+compares the block when it is there, and warns about lines on a server outside its block.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `templates/rules/` | Generic rules that a project copies into its rules folder; not in `rules/`, because rules are an Antigravity plugin component that loads into every project ([plugins](https://antigravity.google/docs/plugins); tested) |
 | `templates/AGENTS.md` | The instruction file template with the kit blocks |
+| `templates/tools.md` | The kit blocks with the instruction lines of the MCP servers |
 | `skills/setup/` | Sets up the agent files for the project's agent tools; `references/` has the per-tool steps and the layouts |
 | `skills/update/` | Brings the kit copies of a project up to the kit; `nudge sync` is the deterministic part |
 | `skills/doctor/` | Checks the agent files of a project; `nudge doctor` is the deterministic part |

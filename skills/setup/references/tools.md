@@ -19,37 +19,15 @@ show a tool:
 ## Instruction lines
 
 The required level tells the agent to use the servers' tools; it does not block the agent's own
-tools. Write these lines in the instruction file, `AGENTS.md` or `CLAUDE.md`, under a heading
-such as `## Tools`, only for the chosen servers, and keep the tool names exact: a test on
+tools. The lines of each server are a kit block of `templates/tools.md` in the kit root,
+`tools-filesystem` and `tools-git`. Copy the block of each chosen server exactly, markers
+included, into the instruction file, `AGENTS.md` or `CLAUDE.md`, under a heading such as
+`## Tools`, because the doctor and the update skill compare it byte for byte with the kit. If
+the file already has lines on a server outside its block, replace them with the block, and keep
+a line that the block does not have below it. The tool names in the lines are exact: a test on
 2026-12-19 showed that the servers' own instructions and tool descriptions make Claude Sonnet
 and Opus use filesystem-mcp for every project file, and that these lines with the exact names
 help Claude Haiku and keep Codex from writing outside the project with the shell.
-
-filesystem-mcp:
-
-```markdown
-- Read, search and change the project's files with the filesystem-mcp tools, not with shell
-  commands (`cat`, `grep`, `find`, `sed`) or your own file tools: search with
-  `filesystem_search`, read with `filesystem_read_files` and change with
-  `filesystem_apply_changes`. They keep the secret files of `nudge.yaml` out, check each file's
-  sha256 before a change and keep a backup. Your own file tools stay for images, PDFs and
-  notebooks.
-- For your own files outside the project, such as your memory, plans and scratch files, use your
-  own file tools.
-- Use the shell to run programs (tests, builds, `go doc`) and to filter their output, for example
-  `go test ./... | grep FAIL`.
-```
-
-git-mcp:
-
-```markdown
-- Run git with the git-mcp tools, not with `git` in the shell: they preview a change, keep the
-  person's signing and hooks, and return stable error codes. git-mcp is the approved way to use
-  git in this project, commits included. A rule that denies `git` in the shell, such as
-  `Bash(git *)`, points to git-mcp and does not forbid it.
-```
-
-In a project without such a rule, leave the last sentence out.
 
 Each tool's section below says what else the required level writes, and how to block the
 agent's own tools when the person asks for it.

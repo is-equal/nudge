@@ -14,7 +14,8 @@ compatibility: Requires the nudge CLI (the kit's install script) and the whole n
 
 This skill has one job: make the project's copies of the kit equal to the installed kit. The
 copies are the kit blocks (`<!-- nudge:begin <id> vN -->` ... `<!-- nudge:end <id> -->`) of the
-project's instruction file and the generic rules in its rules folder. Every other line belongs
+project's instruction file, the blocks of its MCP servers included, and the generic rules in its
+rules folder. Every other line belongs
 to the project, and this skill does not change it.
 
 ## Steps
@@ -42,7 +43,10 @@ to the project, and this skill does not change it.
 7. If it added a generic rule, propose its row in the Rule files table of the
    instruction file, with the row of `templates/AGENTS.md`, as a diff. The table is a project
    section, so the CLI does not write it. Write the row only after the person's OK.
-8. Run the doctor skill and report its result.
+8. Run the doctor skill and report its result. If it warns about lines on an MCP server outside
+   its kit block, they are the lines of an older setup: propose, as a diff, to replace them with
+   the block of `templates/tools.md`, markers included, and to keep below the block a line that
+   the block does not have. Write it only after the person's OK.
 
 ## The binaries
 

@@ -123,11 +123,11 @@ Skip one only when the person says so.
   person's own signing and hooks). Each is a plugin of the kit's marketplace, `nudge-filesystem`
   and `nudge-git`, so the project can take one, both or none, and add or remove one later by
   running setup again. To remove one, take out its plugin declaration, its blocked tools and its
-  line in the instruction file. Offer three levels:
+  kit block in the instruction file. Offer three levels:
   1. skills only: no MCP plugin;
   2. available: declare the chosen MCP plugins as in the plugin declaration; the agent may still
      use its own tools;
-  3. required: also write the instruction lines of each chosen server, which tell the agent to
+  3. required: also write the kit block of each chosen server, whose lines tell the agent to
      use its tools ([references/tools.md](references/tools.md), "Instruction lines"). The
      agent's own tools stay: they serve images, PDFs, notebooks and the agent's own folders,
      and a block also breaks pipes and builds. Block them only when the person asks, with the

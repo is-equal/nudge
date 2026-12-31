@@ -109,6 +109,12 @@ func TestSyncComparesAndWritesTheKitCopies(t *testing.T) {
 				put(t, root, "AGENTS.md", text[:strings.Index(text, "<!-- nudge:begin handoff")])
 			},
 			has: []string{"missing: AGENTS.md kit block handoff; place it in the file by hand:\n<!-- nudge:begin handoff v1 -->"}},
+		{name: "apply updates the block of an MCP server that the project has", args: []string{"--apply"},
+			setup: withTools(func(t *testing.T) string {
+				return strings.Replace(toolBlock(t, "tools-git"), "commits included", "commits excluded", 1)
+			}),
+			has:   []string{"updated: AGENTS.md kit block tools-git"},
+			check: func(t *testing.T, root string) { contains(t, root, "AGENTS.md", "commits included", true) }},
 		{name: "a second path is a usage error", args: []string{"other"}, code: 2, has: []string{"too many arguments"}},
 		{name: "check and apply together are a usage error", args: []string{"--check", "--apply"}, code: 2,
 			has: []string{"--check and --apply exclude each other"}},

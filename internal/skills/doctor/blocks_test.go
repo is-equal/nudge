@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -55,6 +56,40 @@ func TestTheDoctorComparesTheKitBlocksWithTheKitTemplate(t *testing.T) {
 				put(t, root, "AGENTS.md", strings.ReplaceAll(get(t, root, "AGENTS.md"), "\n", "\r\n"))
 			},
 			noErrors: true},
+	})
+}
+
+// toolBlock returns the kit block of an MCP server's instruction lines, markers included.
+func toolBlock(t *testing.T, id string) string {
+	t.Helper()
+	text := read(t, filepath.Join(kit, "templates", "tools.md"))
+	start, end := strings.Index(text, "<!-- nudge:begin "+id+" "), strings.Index(text, "<!-- nudge:end "+id+" -->")
+	if start < 0 || end < 0 {
+		t.Fatalf("the kit has no block %s", id)
+	}
+	return text[start:end] + "<!-- nudge:end " + id + " -->\n"
+}
+
+// withTools adds a Tools section with the given text to the instruction file.
+func withTools(text func(t *testing.T) string) func(t *testing.T, root string) {
+	return func(t *testing.T, root string) {
+		edit(t, root, "AGENTS.md", "## Conventions\n", "## Tools\n\n"+text(t)+"\n## Conventions\n")
+	}
+}
+
+func TestTheDoctorComparesTheLinesOfAnMcpServerOnlyWhenTheProjectHasThem(t *testing.T) {
+	gitBlock := func(t *testing.T) string { return toolBlock(t, "tools-git") }
+	runDoctorCases(t, []doctorCase{
+		{name: "the kit block of a server is compared with the kit", setup: withTools(gitBlock),
+			want: []finding{{"ok", []string{"kit block tools-git v1"}}}, noErrors: true, noWarns: true},
+		{name: "a drifted block of a server is an error",
+			setup: withTools(func(t *testing.T) string {
+				return strings.Replace(gitBlock(t), "commits included", "commits excluded", 1)
+			}),
+			want: []finding{errorWith("kit block tools-git differs from the kit")}, errors: 1},
+		{name: "lines about a server outside its block are a warning",
+			setup: withTools(func(t *testing.T) string { return "- Run git with the git-mcp tools.\n" }),
+			want:  []finding{warnWith("lines about git-mcp outside the kit block tools-git")}, noErrors: true},
 	})
 }
 
