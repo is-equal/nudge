@@ -31,6 +31,7 @@ Arguments: `[ai] [PATH] [--changed]`. Only the `ai` layer exists now; the `docs`
    - a skill that imposes a fixed folder, file name or tool when that is not its one job;
    - a rule that is duplicated, or that conflicts with another rule;
    - a project fact inside a generic rule;
+   - a rule that names a category, such as "small" or "risky", with no test and no example;
    - a `HANDOFF.md` with more than the sections Now, Waiting for the owner and Next, or longer
      than one screen.
    The measure is the project's copy of `agent-instructions.md`, or the kit's copy in

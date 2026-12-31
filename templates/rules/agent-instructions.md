@@ -53,6 +53,9 @@ The sources can be mixed. The person's own rule wins over a suggestion.
    tool-only setting in that tool's own file, and put enforcement in tool settings, not in text.
 3. Remove what the new instruction makes useless.
 4. Keep generic rules free of project facts, and keep the instruction file short.
+5. Name the actions or the things that the instruction covers. If it must name a category, such
+   as "small" or "hard to undo", give the test or the examples of the category, because each
+   agent draws its own line.
 
 ## How to write a skill
 
