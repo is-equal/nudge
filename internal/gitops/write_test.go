@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/is-equal/nudge/internal/contract"
+	"github.com/is-equal/nudge/internal/mcptest"
 )
 
 func TestBranchCreateSwitchRenameAndDeleteWork(t *testing.T) {
@@ -66,6 +67,53 @@ func TestABranchWhoseCommitsWereCherryPickedIsDeletedWithoutForce(t *testing.T) 
 	if strings.Contains(git(t, dir, "branch", "--list", "work"), "work") {
 		t.Fatal("the branch is still there")
 	}
+}
+
+func TestOneCallDeletesSeveralBranchesTagsAndStashesEachWithItsOwnResult(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	git(t, dir, "branch", "one")
+	git(t, dir, "branch", "two")
+	git(t, dir, "tag", "v1")
+	git(t, dir, "tag", "v2")
+	for _, text := range []string{"first", "second", "third"} {
+		write(t, dir, "a.txt", text+"\n")
+		git(t, dir, "stash", "push", "-q", "-m", text)
+	}
+	c := connect(t, dir)
+	type result struct {
+		Name, Stash string
+		OK          bool
+		Code        contract.Code `json:"error_code"`
+	}
+	results := func(r mcptest.Reply) []result {
+		var d struct{ Results []result }
+		r.DataInto(t, &d)
+		return d.Results
+	}
+
+	r := c.Call("git_delete_branch", args{"names": []string{"one", "gone", "two"}})
+	if got := results(r); r.Success || len(got) != 3 || !got[0].OK || got[1].OK || got[1].Code != contract.ResourceNotFound || !got[2].OK ||
+		len(r.Errors) != 1 || r.Errors[0].Target != "gone" {
+		t.Fatalf("one missing branch fails alone, and the others are deleted: %s %+v", r.Data, r.Errors)
+	}
+	if left := git(t, dir, "branch", "--list", "one", "two"); left != "" {
+		t.Fatalf("the branches are still there: %s", left)
+	}
+
+	if got := results(ok(t, c, "git_delete_tag", args{"names": []string{"v1", "v2"}})); len(got) != 2 || git(t, dir, "tag", "--list") != "" {
+		t.Fatalf("both tags must go: %+v", got)
+	}
+
+	// The names are the ones of the list before the call: dropping stash@{0} must not make the
+	// call drop what was stash@{2} in place of stash@{1}.
+	ok(t, c, "git_drop_stash", args{"stashes": []string{"stash@{0}", "stash@{1}"}})
+	if left := git(t, dir, "stash", "list", "--format=%gs"); !strings.HasSuffix(left, "first") || strings.Contains(left, "\n") {
+		t.Fatalf("only the oldest stash stays: %q", left)
+	}
+
+	wantCode(t, c.Call("git_delete_branch", args{"name": "x", "names": []string{"y"}}), contract.InvalidArgument)
+	wantCode(t, c.Call("git_delete_tag", args{}), contract.InvalidArgument)
 }
 
 func TestSwitchingNeverDiscardsLocalChanges(t *testing.T) {

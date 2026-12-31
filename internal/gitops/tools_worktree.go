@@ -149,16 +149,27 @@ func (r *repo) refuseIgnoredFiles(ctx context.Context, dir, shown string) *contr
 
 type removeWorktreeIn struct {
 	target
-	Path  string `json:"path" jsonschema:"directory of the worktree to remove"`
-	Force bool   `json:"force,omitempty" jsonschema:"remove even with changes in it; needs the server flag --allow-destructive"`
+	Path  string   `json:"path,omitempty" jsonschema:"directory of the worktree to remove; give path or paths"`
+	Paths []string `json:"paths,omitempty" jsonschema:"directories of the worktrees to remove in one call, 1 to 100; each has its own result"`
+	Force bool     `json:"force,omitempty" jsonschema:"remove even with changes in it; needs the server flag --allow-destructive"`
 }
 
-func (s *service) removeWorktree(ctx context.Context, _ *contract.Call, r *repo, in removeWorktreeIn) contract.Result {
+func (s *service) removeWorktrees(ctx context.Context, _ *contract.Call, r *repo, in removeWorktreeIn) contract.Result {
+	paths, many, e := oneOrMany(in.Path, in.Paths, "path", "paths")
+	if e != nil {
+		return contract.Fail("Invalid arguments", e)
+	}
 	if in.Force {
 		if e := s.srv.RequireDestructive("removing a worktree with changes"); e != nil {
 			return contract.Fail("Removal refused", e)
 		}
 	}
+	return each(paths, many, "path", "worktrees removed", func(path string) contract.Result {
+		return s.removeWorktree(ctx, r, removeWorktreeIn{Path: path, Force: in.Force})
+	})
+}
+
+func (s *service) removeWorktree(ctx context.Context, r *repo, in removeWorktreeIn) contract.Result {
 	abs, e := s.srv.Roots.ResolveExisting(in.Path)
 	if e != nil {
 		return contract.Fail("Invalid path", e)
@@ -201,6 +212,7 @@ func (s *service) registerWorktreeTools() {
 			"Give new_branch to create a branch for it, branch to check out an existing one (it must not be checked out elsewhere), or neither for a detached checkout."},
 		s.addWorktree)
 	addTool(s, contract.Tool{Name: "git_remove_worktree", Title: "Remove worktree", Effect: contract.Destructive,
-		Description: "Removes a linked worktree. Fails with INVALID_STATE if it has changes, unless force is set, which needs the server flag --allow-destructive. The main worktree cannot be removed."},
-		s.removeWorktree)
+		Description: "Removes a linked worktree. Fails with INVALID_STATE if it has changes, unless force is set, which needs the server flag --allow-destructive. The main worktree cannot be removed. " +
+			"Pass paths to remove several worktrees in one call, each with its own result."},
+		s.removeWorktrees, contract.At("paths", contract.Items(1, maxBatch)))
 }

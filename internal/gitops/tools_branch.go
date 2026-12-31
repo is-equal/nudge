@@ -95,18 +95,29 @@ func (s *service) renameBranch(ctx context.Context, _ *contract.Call, r *repo, i
 
 type deleteBranchIn struct {
 	target
-	Name  string `json:"name" jsonschema:"branch to delete"`
-	Force bool   `json:"force,omitempty" jsonschema:"delete even if the branch is not merged; needs the server flag --allow-destructive"`
+	Name  string   `json:"name,omitempty" jsonschema:"branch to delete; give name or names"`
+	Names []string `json:"names,omitempty" jsonschema:"branches to delete in one call, 1 to 100; each has its own result, and one that fails does not stop the others"`
+	Force bool     `json:"force,omitempty" jsonschema:"delete even if the branch is not merged; needs the server flag --allow-destructive"`
 }
 
-func (s *service) deleteBranch(ctx context.Context, _ *contract.Call, r *repo, in deleteBranchIn) contract.Result {
-	if e := r.checkBranch(ctx, in.Name); e != nil {
-		return contract.Fail("Invalid branch name", e)
+func (s *service) deleteBranches(ctx context.Context, _ *contract.Call, r *repo, in deleteBranchIn) contract.Result {
+	names, many, e := oneOrMany(in.Name, in.Names, "name", "names")
+	if e != nil {
+		return contract.Fail("Invalid arguments", e)
 	}
 	if in.Force {
 		if e := s.srv.RequireDestructive("deleting an unmerged branch"); e != nil {
 			return contract.Fail("Deletion refused", e)
 		}
+	}
+	return each(names, many, "name", "branches deleted", func(name string) contract.Result {
+		return r.deleteBranch(ctx, deleteBranchIn{Name: name, Force: in.Force})
+	})
+}
+
+func (r *repo) deleteBranch(ctx context.Context, in deleteBranchIn) contract.Result {
+	if e := r.checkBranch(ctx, in.Name); e != nil {
+		return contract.Fail("Invalid branch name", e)
 	}
 	if r.currentBranch(ctx) == in.Name {
 		return contract.Fail("Deletion refused", contract.Errorf(contract.InvalidState, "%s is the current branch; switch to another branch first", in.Name))
@@ -185,6 +196,7 @@ func (s *service) registerBranchWriteTools() {
 	addTool(s, contract.Tool{Name: "git_delete_branch", Title: "Delete branch", Effect: contract.Destructive,
 		Description: "Deletes a local branch that is fully merged, or whose commits all came to HEAD by cherry-pick or rebase, so HEAD has their changes under other shas. " +
 			"The current branch cannot be deleted. A refusal names the commits whose changes HEAD lacks. With force it also deletes an unmerged branch, which needs the server flag --allow-destructive. " +
+			"Pass names to delete several branches in one call: the result then has one entry per branch, and one that fails does not stop the others. " +
 			"Returns the tip sha and the command that restores the branch."},
-		s.deleteBranch)
+		s.deleteBranches, contract.At("names", contract.Items(1, maxBatch)))
 }

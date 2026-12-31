@@ -52,6 +52,36 @@ A conflict leaves the operation in progress. Read it with `git_get_conflicts`, s
 `git_resolve_conflicts`, then call `git_continue_operation`, or undo it with
 `git_abort_operation`.
 
+## Several in one call
+
+A tool that deletes takes one item or a list, so a cleanup is one call and not one call per item:
+
+| Tool | One | Several |
+|---|---|---|
+| `git_delete_branch` | `name` | `names` |
+| `git_delete_tag` | `name` | `names` |
+| `git_drop_stash` | `stash` | `stashes` |
+| `git_remove_worktree` | `path` | `paths` |
+
+A list has 1 to 100 items. The result then has `semantics: "independent"` and one entry of
+`results` per item, with `ok` and, for a failure, `error_code` and `error_message`: an item that
+fails does not stop the others. `git_drop_stash` reads every name of `stashes` as
+`git_list_stashes` shows it before the call, although each drop gives the later stashes a new
+number. `git_stage_files`, `git_unstage_files`, `git_cherry_pick` and `git_revert` take a list
+already.
+
+## Reading less
+
+- `git_get_log` takes `detail: "short"`: each commit is its short sha, date and subject.
+- `git_list_branches` gives `ahead` and `behind` against the upstream of each branch, and `null`
+  for a branch without one. With `base`, it counts every branch against that commit, and
+  `compared_with` names it.
+- `git_get_diff` with the scope `unstaged` or `all_uncommitted` cannot show a new file that git
+  does not track yet. It names those files in `untracked`, with a warning.
+- `git_delete_branch` deletes, without `force`, a branch whose commits all came to HEAD by
+  cherry-pick or rebase (`merged_by: "cherry_pick"`). A refusal names the commits whose changes
+  HEAD lacks.
+
 ## Searching the history
 
 `git_search_history` finds the commits that added or removed a text, for example names or keys

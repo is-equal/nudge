@@ -124,29 +124,45 @@ func (s *service) applyStash(ctx context.Context, _ *contract.Call, r *repo, in 
 
 type dropStashIn struct {
 	target
-	Stash string `json:"stash" jsonschema:"stash to delete, such as stash@{0}"`
+	Stash   string   `json:"stash,omitempty" jsonschema:"stash to delete, such as stash@{0}; give stash or stashes"`
+	Stashes []string `json:"stashes,omitempty" jsonschema:"stashes to delete in one call, 1 to 100, each named as git_list_stashes shows it now; each has its own result"`
 }
 
 func (s *service) dropStash(ctx context.Context, _ *contract.Call, r *repo, in dropStashIn) contract.Result {
-	if e := checkStash(in.Stash); e != nil {
-		return contract.Fail("Invalid stash", e)
-	}
-	sha, e := r.stashSHA(ctx, in.Stash)
+	names, many, e := oneOrMany(in.Stash, in.Stashes, "stash", "stashes")
 	if e != nil {
-		return contract.Fail("Stash not found", e)
+		return contract.Fail("Invalid arguments", e)
 	}
-	res := contract.Result{Resources: []string{r.display(), in.Stash}}
-	now, found := r.stashRefOf(ctx, sha)
-	if !found {
-		return contract.Fail("Stash not found", contract.Errorf(contract.ConcurrentModification, "%s is gone already; list the stashes again", in.Stash).On(in.Stash))
+	// A drop renumbers the stashes after it, so each name is turned into its sha before the first
+	// drop, and each drop finds the name that the sha has then.
+	shas, failed := map[string]string{}, map[string]*contract.Error{}
+	for _, name := range names {
+		if e := checkStash(name); e != nil {
+			failed[name] = e
+		} else if sha, e := r.stashSHA(ctx, name); e != nil {
+			failed[name] = e
+		} else {
+			shas[name] = sha
+		}
 	}
-	if _, err := r.run(ctx, spec{args: []string{"stash", "drop", now}}); err != nil {
-		res.Summary, res.Errors = "Could not drop the stash", []*contract.Error{err}
+	return each(names, many, "stash", "stashes dropped", func(name string) contract.Result {
+		if e := failed[name]; e != nil {
+			return contract.Fail("Stash not found", e)
+		}
+		sha := shas[name]
+		res := contract.Result{Resources: []string{r.display(), name}}
+		now, found := r.stashRefOf(ctx, sha)
+		if !found {
+			return contract.Fail("Stash not found", contract.Errorf(contract.ConcurrentModification, "%s is gone already; list the stashes again", name).On(name))
+		}
+		if _, err := r.run(ctx, spec{args: []string{"stash", "drop", now}}); err != nil {
+			res.Summary, res.Errors = "Could not drop the stash", []*contract.Error{err}
+			return res
+		}
+		res.Summary = fmt.Sprintf("Dropped %s (%s)", name, shortSHA(sha))
+		res.Data = map[string]any{"stash": name, "sha": sha, "restore": "git stash store " + sha}
 		return res
-	}
-	res.Summary = fmt.Sprintf("Dropped %s (%s)", in.Stash, shortSHA(sha))
-	res.Data = map[string]any{"stash": in.Stash, "sha": sha, "restore": "git stash store " + sha}
-	return res
+	})
 }
 
 type createTagIn struct {
@@ -189,10 +205,21 @@ func (r *repo) tagSigningEnabled(ctx context.Context) bool {
 
 type deleteTagIn struct {
 	target
-	Name string `json:"name" jsonschema:"tag to delete locally"`
+	Name  string   `json:"name,omitempty" jsonschema:"tag to delete locally; give name or names"`
+	Names []string `json:"names,omitempty" jsonschema:"tags to delete locally in one call, 1 to 100; each has its own result"`
 }
 
-func (s *service) deleteTag(ctx context.Context, _ *contract.Call, r *repo, in deleteTagIn) contract.Result {
+func (s *service) deleteTags(ctx context.Context, _ *contract.Call, r *repo, in deleteTagIn) contract.Result {
+	names, many, e := oneOrMany(in.Name, in.Names, "name", "names")
+	if e != nil {
+		return contract.Fail("Invalid arguments", e)
+	}
+	return each(names, many, "name", "tags deleted", func(name string) contract.Result {
+		return r.deleteTag(ctx, deleteTagIn{Name: name})
+	})
+}
+
+func (r *repo) deleteTag(ctx context.Context, in deleteTagIn) contract.Result {
 	if e := r.checkTag(ctx, in.Name); e != nil {
 		return contract.Fail("Invalid tag name", e)
 	}
@@ -221,12 +248,12 @@ func (s *service) registerStashTagTools() {
 			"The stash stack is shared by every worktree, so a warning says when the stash was made on another branch than the current one."},
 		s.applyStash)
 	addTool(s, contract.Tool{Name: "git_drop_stash", Title: "Drop stash", Effect: contract.Destructive,
-		Description: "Deletes one stash entry. Returns its sha and the command that stores it back."},
-		s.dropStash)
+		Description: "Deletes one stash entry, or with stashes several in one call, each with its own result. Returns the sha of each and the command that stores it back."},
+		s.dropStash, contract.At("stashes", contract.Items(1, maxBatch)))
 	addTool(s, contract.Tool{Name: "git_create_tag", Title: "Create tag", Effect: contract.Additive,
 		Description: "Creates a tag on a commit (default HEAD). With a message the tag is annotated, and the person's tag.gpgSign setting applies. Fails if the tag exists."},
 		s.createTag, contract.At("message", contract.Length(1, 20000)))
 	addTool(s, contract.Tool{Name: "git_delete_tag", Title: "Delete tag", Effect: contract.Destructive,
-		Description: "Deletes a local tag; remote tags are not touched. Returns the sha it pointed to."},
-		s.deleteTag)
+		Description: "Deletes a local tag, or with names several in one call, each with its own result; remote tags are not touched. Returns the sha that each pointed to."},
+		s.deleteTags, contract.At("names", contract.Items(1, maxBatch)))
 }
