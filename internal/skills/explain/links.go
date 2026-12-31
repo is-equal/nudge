@@ -19,7 +19,7 @@ import (
 	"github.com/is-equal/nudge/internal/skills/markdown"
 )
 
-const linksUsage = `usage: nudge explain check-links [--docs DIR] [--roots DIR] [--names DIR] [--section-words WORD] [--exclude-path GLOB]
+const linksUsage = `usage: nudge explain check-links [--docs DIR] [--baseline FILE] [--roots DIR] [--names DIR] [--section-words WORD] [--exclude-path GLOB]
 
 Check the links and anchors to the docs from the docs, code comments and agent files.
 
@@ -32,7 +32,13 @@ example paths or test data out with --exclude-path. Code blocks of .md and .mdx 
 checked, and neither are the links of an .mdx file, because a site resolves them as routes.
 Exit code 1 means at least one broken reference.
 
-` + docsFlagHelp + `  --roots DIR  a folder where a bare path like area/page.md is also looked up
+` + docsFlagHelp + `  --baseline FILE
+               a file of the project with the broken references that are already known: the
+               output of an earlier run. The run then lists only the new ones, and each known
+               one that is gone as "gone: LINE". A known reference stays known when only its
+               line number changes. Exit code 1 then means a new broken reference. To write
+               the file again, run without --baseline and with --exclude-path FILE.
+  --roots DIR  a folder where a bare path like area/page.md is also looked up
                (default: the docs folder)
   --names DIR  a folder whose files a bare name like page.md can mean (default: the docs folder);
                the rule folders .claude/rules and .agents/rules are always added
@@ -97,6 +103,60 @@ func slug(heading string) string {
 type finding struct {
 	line      int
 	ref, what string
+}
+
+// outputLine is a line of the output: the file, the line number and the rest.
+var outputLine = regexp.MustCompile(`^(.+?):\d+: (.+)$`)
+
+// baseline is the list of the known broken references of a --baseline file. A reference is known
+// by its file, its text and its problem, without the line number, because the lines above it
+// change. left counts the ones that the run has not found yet.
+type baseline struct {
+	lines []string
+	left  map[string]int
+}
+
+func baselineKey(line string) string {
+	if m := outputLine.FindStringSubmatch(line); m != nil {
+		return m[1] + ": " + m[2]
+	}
+	return line
+}
+
+func readBaseline(file string) (*baseline, error) {
+	src, err := readText(file)
+	if err != nil {
+		return nil, err
+	}
+	b := &baseline{left: map[string]int{}}
+	for _, line := range strings.Split(string(src), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			b.lines = append(b.lines, line)
+			b.left[baselineKey(line)]++
+		}
+	}
+	return b, nil
+}
+
+// known reports whether the baseline has the reference, and counts it as found.
+func (b *baseline) known(key string) bool {
+	if b == nil || b.left[key] == 0 {
+		return false
+	}
+	b.left[key]--
+	return true
+}
+
+// gone returns the lines of the baseline that the run did not find.
+func (b *baseline) gone() []string {
+	var out []string
+	for _, line := range b.lines {
+		if key := baselineKey(line); b.left[key] > 0 {
+			b.left[key]--
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // page is what the checks need of a Markdown file: its anchors, its lower-case heading titles,
@@ -332,6 +392,7 @@ func (c *linkChecker) checkFile(file string) []finding {
 func checkLinks(args []string, stdout, stderr io.Writer) int {
 	c := cli.New("nudge explain check-links", linksUsage)
 	docsFlag := c.String("docs", "", "")
+	baselineFlag := c.String("baseline", "", "")
 	var roots, names, words, excludes cli.List
 	c.Var(&roots, "roots", "")
 	c.Var(&names, "names", "")
@@ -366,6 +427,15 @@ func checkLinks(args []string, stdout, stderr io.Writer) int {
 		}
 		skip = append(skip, g)
 	}
+	var known *baseline
+	baselineFile := ""
+	if *baselineFlag != "" {
+		var err error
+		if known, err = readBaseline(*baselineFlag); err != nil {
+			return c.UsageError(stderr, fmt.Sprintf("--baseline %q: %v", *baselineFlag, err))
+		}
+		baselineFile = relPath(*baselineFlag)
+	}
 	out, err := exec.Command("git", "ls-files", "-z", "-co", "--exclude-standard").Output()
 	if err != nil {
 		fmt.Fprintln(stderr, "nudge explain check-links: run it from the root of a git repository")
@@ -391,18 +461,31 @@ func checkLinks(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
-	broken := 0
+	broken, fresh := 0, 0
 	for _, f := range files {
-		if !checkedFile.MatchString(f) || slices.ContainsFunc(skip, func(g *pathglob.Glob) bool { return g.Match(f) }) {
+		// The baseline holds broken references by design, so it is not checked itself.
+		if !checkedFile.MatchString(f) || f == baselineFile || slices.ContainsFunc(skip, func(g *pathglob.Glob) bool { return g.Match(f) }) {
 			continue
 		}
 		for _, b := range lc.checkFile(f) {
-			fmt.Fprintf(stdout, "%s:%d: %s: %s\n", f, b.line, b.ref, b.what)
 			broken++
+			if known.known(f + ": " + b.ref + ": " + b.what) {
+				continue
+			}
+			fmt.Fprintf(stdout, "%s:%d: %s: %s\n", f, b.line, b.ref, b.what)
+			fresh++
 		}
 	}
-	fmt.Fprintf(stderr, "%d broken\n", broken)
-	if broken > 0 {
+	if known == nil {
+		fmt.Fprintf(stderr, "%d broken\n", broken)
+	} else {
+		gone := known.gone()
+		for _, line := range gone {
+			fmt.Fprintf(stdout, "gone: %s\n", line)
+		}
+		fmt.Fprintf(stderr, "%d broken, %d new, %d gone\n", broken, fresh, len(gone))
+	}
+	if fresh > 0 {
 		return 1
 	}
 	return 0

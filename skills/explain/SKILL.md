@@ -93,7 +93,9 @@ answer in the chat and a file outside the repository need no OK.
    reference that is not a link to fix (an example path, a page planned on purpose, or a
    reference in a file that must never change, such as an applied migration) stays: name each
    one and its reason in the report. In CI, leave files with test data or example paths out with
-   `--exclude-path GLOB`, for example `--exclude-path '*.test.mjs'`.
+   `--exclude-path GLOB`, for example `--exclude-path '*.test.mjs'`. If the project keeps the
+   references that stay in a file, pass it with `--baseline FILE`: the run then lists only the
+   new ones and the ones that are gone, so a new one does not hide behind the count.
 2. `nudge explain check-svg` reports no `FILE` problem for the SVGs you changed, and you looked at their
    PNGs.
 3. For a big change (a new area page, a split, a rename across pages), ask a new agent for an

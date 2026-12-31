@@ -116,6 +116,33 @@ func TestCheckLinksReportsEachBrokenReference(t *testing.T) {
 	}
 }
 
+func TestCheckLinksWithABaselineListsOnlyTheNewAndTheGoneReferences(t *testing.T) {
+	p := newProject(t, map[string]string{"docs/index.md": "# Index\n\n[a](gone.md)\n\n[b](gone2.md)\n"})
+	p.write("known.txt", "docs/index.md:9: gone.md: missing file\ndocs/old.md:1: x.md: missing file\n")
+	_, errOut := expectRun(t, 1, lines("docs/index.md:5: gone2.md: missing file", "gone: docs/old.md:1: x.md: missing file"),
+		"check-links", "--baseline", "known.txt")
+	if errOut != "2 broken, 1 new, 1 gone\n" {
+		t.Fatalf("stderr %q", errOut)
+	}
+
+	// The output of a run is the baseline of the next one. The run that writes it again leaves the
+	// old file out, because without --baseline it is a text file like any other.
+	out, _ := expectRun(t, 1, lines("docs/index.md:3: gone.md: missing file", "docs/index.md:5: gone2.md: missing file"),
+		"check-links", "--exclude-path", "known.txt")
+	p.write("known.txt", out)
+	if _, errOut := expectRun(t, 0, "", "check-links", "--baseline", "known.txt"); errOut != "2 broken, 0 new, 0 gone\n" {
+		t.Fatalf("stderr %q", errOut)
+	}
+
+	// A second reference with the text of a known one is new.
+	p.write("docs/index.md", "# Index\n\n[a](gone.md)\n\n[b](gone2.md)\n\n[c](gone.md)\n")
+	expectRun(t, 1, lines("docs/index.md:7: gone.md: missing file"), "check-links", "--baseline", "known.txt")
+
+	if code, _, errOut := run("check-links", "--baseline", "missing.txt"); code != 2 || !strings.Contains(errOut, "missing.txt") {
+		t.Fatalf("a baseline that is missing: code %d, stderr %q", code, errOut)
+	}
+}
+
 func TestCheckLinksTakesAnAbsoluteDocsFolder(t *testing.T) {
 	p := newProject(t, map[string]string{"docs/area/page.md": "# Page\n", "src/c.py": "# see page.md\n"})
 	expectRun(t, 0, "", "check-links", "--docs", filepath.Join(p.dir, "docs"))
