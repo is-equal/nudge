@@ -13,7 +13,7 @@ CI file. Secure code and the agent's own process are in `security.md`.
 
 The sources ask for a policy but give no number, so the project records its own values. Read
 them where the project keeps its security decisions, for example a "Decisions" section of its
-security doc.
+security doc or its instruction file.
 
 | Value | What the sources say |
 |---|---|

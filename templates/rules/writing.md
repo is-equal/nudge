@@ -28,7 +28,8 @@ text only to follow these rules, because a rewrite can change the meaning.
 9. Use a list or a table for three or more items. Number the steps when the order matters.
 10. Give the file path for a fact about the code, and an example when it helps.
 11. Do not write who decided a rule or when, or the history of a change, because git keeps it.
-    Write the rule and its reason.
+    Write the rule and its reason. Keep a result that the next person needs, such as a try that
+    failed and why.
 
 ## What does not follow these rules
 

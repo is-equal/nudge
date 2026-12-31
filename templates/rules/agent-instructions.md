@@ -82,7 +82,7 @@ has only these sections:
 - The work in progress and where it stopped.
 
 ## Waiting for the owner
-- Open questions and approvals.
+- Open questions and approvals, or the file that has them.
 
 ## Next
 1. The next step, in order.

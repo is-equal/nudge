@@ -50,7 +50,8 @@ These steps apply to every person and every assistant.
 2. Before a commit, run the check of each part that you changed once. The project instructions
    list the check of each part.
 3. Do not run the check of a part that you did not change, because it costs time and finds nothing
-   new.
+   new. The project instructions can name a final check that runs every part, for example before
+   a release.
 4. If a test fails and the behavior is still correct, fix or remove the test. Do not change the code
    to please the test.
 
