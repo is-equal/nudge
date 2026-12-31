@@ -17,6 +17,13 @@ type Options struct {
 	// WriteTimeout bounds the commands that may wait for a signing approval or run hooks. The
 	// default is 3 minutes.
 	WriteTimeout time.Duration
+	// BackupKeep is the number of newest backups of a repository that stay. The default is 20.
+	BackupKeep int
+	// BackupMaxAge removes a backup older than this. The default is 24 hours.
+	BackupMaxAge time.Duration
+	// BackupMaxBytes removes the oldest backups while those of a repository total more than
+	// this. The default is 100 MiB.
+	BackupMaxBytes int64
 }
 
 const (
@@ -42,7 +49,19 @@ func Register(s *contract.Server, opts Options) error {
 	if opts.WriteTimeout <= 0 {
 		opts.WriteTimeout = 3 * time.Minute
 	}
+	if opts.BackupKeep <= 0 {
+		opts.BackupKeep = 20
+	}
+	if opts.BackupMaxAge <= 0 {
+		opts.BackupMaxAge = 24 * time.Hour
+	}
+	if opts.BackupMaxBytes <= 0 {
+		opts.BackupMaxBytes = 100 << 20
+	}
 	svc := &service{srv: s, opts: opts}
+	if s.Cfg.Profile != "read" {
+		svc.pruneOldBackups()
+	}
 	svc.registerStatusTools()
 	svc.registerHistoryTools()
 	svc.registerBranchTools()
@@ -53,6 +72,7 @@ func Register(s *contract.Server, opts Options) error {
 	svc.registerWorktreeTools()
 	svc.registerConflictTools()
 	svc.registerRecoveryTools()
+	svc.registerRestoreTools()
 	return nil
 }
 

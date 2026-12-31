@@ -27,7 +27,7 @@ with `AMBIGUOUS_TARGET`.
 | State | `git_get_status`, `git_get_signing_config` | |
 | History | `git_get_log`, `git_search_history`, `git_show_commits`, `git_get_diff`, `git_get_blame`, `git_get_reflog` | |
 | Branches | `git_list_branches`, `git_compare_branches` | `git_create_branch`, `git_switch_branch`, `git_rename_branch`, `git_delete_branch`* |
-| Commits | | `git_stage_files`, `git_unstage_files`, `git_create_commit`, `git_amend_commit`* |
+| Commits | | `git_stage_files`, `git_unstage_files`, `git_restore_files`, `git_create_commit`, `git_amend_commit`* |
 | Merge and rebase | `git_preview_merge`, `git_preview_rebase` | `git_execute_merge`, `git_execute_rebase`*, `git_cherry_pick`, `git_revert` |
 | Conflicts | `git_get_conflicts` | `git_resolve_conflicts`, `git_continue_operation`, `git_abort_operation`* |
 | Recovery | `git_preview_recovery` | `git_execute_recovery`* |
@@ -36,7 +36,7 @@ with `AMBIGUOUS_TARGET`.
 | Tags | `git_list_tags` | `git_create_tag`, `git_delete_tag`* |
 | Worktrees | `git_list_worktrees` | `git_add_worktree`, `git_remove_worktree`* |
 
-The server has 44 tools: 18 read tools and 26 write tools. A star marks a tool annotated as
+The server has 45 tools: 18 read tools and 27 write tools. A star marks a tool annotated as
 destructive. With `--profile read` the server offers only the read tools.
 
 ## Preview and execute
@@ -51,6 +51,42 @@ Merge, rebase and recovery run in two steps:
 A conflict leaves the operation in progress. Read it with `git_get_conflicts`, settle it with
 `git_resolve_conflicts`, then call `git_continue_operation`, or undo it with
 `git_abort_operation`.
+
+## Discarding the changes of some files
+
+`git_restore_files` gives each file of `paths` the content that `source` has (HEAD by default),
+in the working tree and in the staging area. It replaces `git checkout -- <paths>` and a stash
+that someone must drop later.
+
+- **Backup.** Before the first change, the server copies what the working tree had in those
+  files to `<state-dir>/backups/<hash of the repository>/<id>/`, outside every repository: a
+  `manifest.json` and one copy of each file. The result gives the `id` and `kept_until`. Nothing
+  of it is in the repository, so no branch, stash or `git log --all` shows it, and a person
+  removes the backups by deleting the folder.
+- **Undo.** The same tool with `backup` set to that id, with some `paths` or none for every file
+  of the backup. It writes the files only and leaves the staging area as it is, so a discarded
+  change comes back as it was, not staged. The undo keeps a backup of its own.
+- **Retention.** As in filesystem-mcp, a backup is removed when it is older than
+  `--backup-max-age` (24 hours by default), beyond the `--backup-keep` newest of the repository
+  (20), or the oldest while the backups of the repository total more than `--backup-max-bytes`
+  (100 MiB). The rules run when a backup is saved, and the age rule also when the server starts.
+  A call whose files are larger than `--backup-max-bytes` fails with `LIMIT_EXCEEDED` and changes
+  nothing.
+- **Result.** Each path has `ok` and a stable `status`:
+
+| `status` | Meaning | Error code |
+|---|---|---|
+| `restored` | The file has the content of the source now. | |
+| `unchanged` | It had that content already. | |
+| `not_in_source` | The source does not have the file, for example a new file. The tool never deletes a file: delete it with filesystem-mcp, which keeps a backup. | `RESOURCE_NOT_FOUND` |
+| `staged_differs` | The staged version differs from the file, and the backup keeps only the file. Unstage it, or stage the file, and call again. | `INVALID_STATE` |
+| `conflicted` | The file has a conflict of a merge or a rebase. | `INVALID_STATE` |
+| `secret` | A secret file of `nudge.yaml`. | `PATH_NOT_ALLOWED` |
+| `not_a_file` | A directory or a submodule. | `INVALID_ARGUMENT` |
+| `failed` | git refused the path. | the code of the failure |
+
+A path that fails does not stop the others. With `backup`, `not_in_source` means that the backup
+does not have the file.
 
 ## Several in one call
 
@@ -115,6 +151,9 @@ The shared flags are in [contract.md](contract.md). git-mcp adds:
 |---|---|---|
 | `--network-timeout` | 5m | Time limit of fetch, pull and push. |
 | `--write-timeout` | 3m | Time limit of commands that may wait for a signing approval or run hooks. |
+| `--backup-keep` | 20 | Number of newest backups of `git_restore_files` to keep for each repository. |
+| `--backup-max-age` | `24h` | A backup older than this is removed. |
+| `--backup-max-bytes` | 100 MiB | The oldest backups are removed while the repository's backups total more than this. |
 
 These actions need `--allow-destructive`. Without the flag they fail with `AUTHORIZATION_REQUIRED`:
 

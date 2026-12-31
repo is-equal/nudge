@@ -116,6 +116,80 @@ func TestOneCallDeletesSeveralBranchesTagsAndStashesEachWithItsOwnResult(t *test
 	wantCode(t, c.Call("git_delete_tag", args{}), contract.InvalidArgument)
 }
 
+func TestRestoreFilesDiscardsChangesAndItsBackupUndoesIt(t *testing.T) {
+	t.Parallel()
+	dir := seededRepo(t)
+	write(t, dir, "b.txt", "b\n")
+	write(t, dir, "c.txt", "c\n")
+	git(t, dir, "add", "--", "b.txt", "c.txt")
+	git(t, dir, "commit", "-q", "-m", "feat: add b and c")
+	write(t, dir, "a.txt", "the work of an agent\n")
+	write(t, dir, "b.txt", "staged\n")
+	git(t, dir, "add", "--", "b.txt")
+	write(t, dir, "b.txt", "staged and then changed\n")
+	write(t, dir, "new.txt", "new\n")
+	stashes := git(t, dir, "stash", "list")
+	c := connect(t, dir)
+	read := func(name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	var d struct {
+		Backup  struct{ ID string }
+		Results []struct {
+			Path, Status string
+			OK           bool
+			Code         contract.Code `json:"error_code"`
+		}
+		Restored []string
+	}
+	r := c.Call("git_restore_files", args{"paths": []string{"a.txt", "b.txt", "c.txt", "new.txt"}})
+	r.DataInto(t, &d)
+	want := []string{"restored", "staged_differs", "unchanged", "not_in_source"}
+	for i, w := range want {
+		if len(d.Results) != len(want) || d.Results[i].Status != w {
+			t.Fatalf("result %d: want %s, got %s", i, w, r.Data)
+		}
+	}
+	if d.Results[1].Code != contract.InvalidState || d.Results[3].Code != contract.ResourceNotFound || len(r.Errors) != 2 {
+		t.Fatalf("the refused paths need their codes: %s %+v", r.Data, r.Errors)
+	}
+	if got := read("a.txt"); got != "one\ntwo\nthree\n" {
+		t.Fatalf("a.txt must have the content of HEAD, got %q", got)
+	}
+	if read("b.txt") != "staged and then changed\n" || read("new.txt") != "new\n" {
+		t.Fatal("a refused file must stay as it was")
+	}
+	if !strings.HasPrefix(d.Backup.ID, "bk_") || git(t, dir, "stash", "list") != stashes || git(t, dir, "for-each-ref", "refs/nudge") != "" {
+		t.Fatalf("the backup has an id and leaves nothing in the repository: %s", r.Data)
+	}
+
+	// The undo brings the file back as it was: changed and not staged.
+	r = ok(t, c, "git_restore_files", args{"backup": d.Backup.ID})
+	if got := read("a.txt"); got != "the work of an agent\n" {
+		t.Fatalf("the backup must undo the call, got %q", got)
+	}
+	if staged := git(t, dir, "diff", "--cached", "--name-only"); strings.Contains(staged, "a.txt") {
+		t.Fatalf("the undo must leave the staging area as it is, staged: %s", staged)
+	}
+	first := d.Backup.ID
+	r.DataInto(t, &d)
+	if d.Backup.ID == first || len(d.Restored) != 1 {
+		t.Fatalf("the undo keeps its own backup: %s", r.Data)
+	}
+	if r := ok(t, c, "git_restore_files", args{"backup": first}); !strings.Contains(r.Summary, "1 had that content already") {
+		t.Fatalf("a second undo changes nothing: %s", r.Summary)
+	}
+	wantCode(t, c.Call("git_restore_files", args{"backup": "bk_20200101T000000000000Z_00000000"}), contract.ResourceNotFound)
+	wantCode(t, c.Call("git_restore_files", args{"backup": first, "source": "HEAD"}), contract.InvalidArgument)
+	wantCode(t, c.Call("git_restore_files", args{}), contract.InvalidArgument)
+}
+
 func TestSwitchingNeverDiscardsLocalChanges(t *testing.T) {
 	t.Parallel()
 	dir := seededRepo(t)

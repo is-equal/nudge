@@ -241,7 +241,7 @@ func (r *repo) deleteTag(ctx context.Context, in deleteTagIn) contract.Result {
 func (s *service) registerStashTagTools() {
 	addTool(s, contract.Tool{Name: "git_save_stash", Title: "Save stash", Effect: contract.Additive,
 		Description: "Saves local changes to the stash and restores a clean working tree. Optionally limits it to some paths and includes untracked files. " +
-			"It is also the safe way to discard the changes of some paths: they leave the working tree and stay in the stash until git_drop_stash. Fails with INVALID_STATE when there is nothing to stash."},
+			"To discard the changes of some files, use git_restore_files, which keeps its own backup. Fails with INVALID_STATE when there is nothing to stash."},
 		s.saveStash, contract.At("paths", contract.Items(1, 100)), contract.At("message", contract.Length(1, 1000)))
 	addTool(s, contract.Tool{Name: "git_apply_stash", Title: "Apply stash", Effect: contract.Additive,
 		Description: "Applies a stash to the working tree, and with pop drops it afterwards. Conflicts give GIT_CONFLICT and the stash is kept. " +

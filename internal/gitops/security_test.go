@@ -158,10 +158,10 @@ func TestReadProfileExposesOnlyTheEighteenReadOnlyTools(t *testing.T) {
 	}
 }
 
-func TestWriteProfileExposesAllFortyFourTools(t *testing.T) {
+func TestWriteProfileExposesAllFortyFiveTools(t *testing.T) {
 	t.Parallel()
-	if n := len(connect(t, seededRepo(t)).Tools()); n != 44 {
-		t.Fatalf("want 44 tools, got %d", n)
+	if n := len(connect(t, seededRepo(t)).Tools()); n != 45 {
+		t.Fatalf("want 45 tools, got %d", n)
 	}
 }
 
