@@ -17,7 +17,9 @@ Ask the owner first:
   the actions that the Conventions section names.
 
 A subagent that would need to ask reports the question instead.
-Record each answer of the owner in the one file that owns the rule.
+Record each answer of the owner in the one file that owns the rule. A note of your own memory
+points to that rule and keeps only its reason; it never says the rule again, because a copy goes
+out of date.
 <!-- nudge:end when-to-ask -->
 
 ## Project
